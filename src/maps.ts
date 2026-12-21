@@ -12,7 +12,7 @@
 //   select a card or link and press Delete (or the bin button) to remove it
 
 import type { EditorView } from "@codemirror/view";
-import { get, set } from "idb-keyval";
+import { get, set } from "./cache";
 import { $, app, esc, lib } from "./app";
 import { citedPaper } from "./cite";
 import type { Article } from "./db";
@@ -21,7 +21,7 @@ import { mapFile, mapPath, sameFolder } from "./mapfiles";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { openCited, openNotePopup } from "./notepopup";
 import { notePath } from "./notes";
-import * as drive from "./onedrive";
+import * as drive from "./drive";
 import { shortVenue } from "./venues";
 import { bindZoom } from "./zoom";
 
@@ -173,7 +173,7 @@ function setState(t: string) {
 
 /** Open a map by its path. With `create`, a map that doesn't exist yet is saved right away. */
 export async function openMap(path: string, create = false): Promise<void> {
-  leaveMap();
+  void leaveMap();
   $("maps").hidden = false;
   app.openMapPath = path;
   app.navChanged();
@@ -217,26 +217,28 @@ export async function openMap(path: string, create = false): Promise<void> {
 }
 
 /** Save the open map and let go of it. */
-function leaveMap() {
+function leaveMap(): Promise<void> {
   editing?.finish();
-  void saveMap();
+  const saved = saveMap();
   map = null;
   canvas = { nodes: [], edges: [] };
   selected = null;
+  return saved;
 }
 
-function closeMap() {
-  leaveMap();
+function closeMap(): Promise<void> {
+  const saved = leaveMap();
   $("maps").hidden = true;
   app.openMapPath = null;
   app.navChanged();
+  return saved;
 }
 app.closeMap = closeMap;
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveMap();
 });
 
-$("maps-close").onclick = closeMap;
+$("maps-close").onclick = () => void closeMap();
 
 function fillProjects(folder: string) {
   const el = $("map-project") as HTMLSelectElement;

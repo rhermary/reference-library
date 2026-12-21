@@ -5,9 +5,9 @@
 
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { get, set, del } from "idb-keyval";
+import { get, set, del } from "./cache";
 import { $ } from "./app";
-import * as drive from "./onedrive";
+import * as drive from "./drive";
 import "./textlayer.css";
 import { bindZoom } from "./zoom";
 

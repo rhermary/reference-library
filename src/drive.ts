@@ -1,0 +1,34 @@
+// Where the files are: OneDrive, or a folder on this computer.
+
+import * as folder from "./folder";
+import * as onedrive from "./onedrive";
+
+export { ConflictError, openInOneDrive, type DriveItem, type FileEntry } from "./onedrive";
+
+type Backend = Pick<typeof onedrive, "getItem" | "downloadById" | "upload" | "moveItem" | "listPdfs" | "listFolder">;
+
+let backend: Backend = onedrive;
+/** Shown to the user. */
+export let place = "OneDrive";
+
+export function useFolder(handle: FileSystemDirectoryHandle): void {
+  folder.setRoot(handle);
+  backend = folder;
+  place = `the folder "${handle.name}"`;
+}
+
+export const getItem: Backend["getItem"] = (...a) => backend.getItem(...a);
+export const downloadById: Backend["downloadById"] = (...a) => backend.downloadById(...a);
+export const upload: Backend["upload"] = (...a) => backend.upload(...a);
+export const moveItem: Backend["moveItem"] = (...a) => backend.moveItem(...a);
+export const listPdfs: Backend["listPdfs"] = (...a) => backend.listPdfs(...a);
+export const listFolder: Backend["listFolder"] = (...a) => backend.listFolder(...a);
+
+export async function getItemOrNull(path: string): Promise<onedrive.DriveItem | null> {
+  try {
+    return await getItem(path);
+  } catch (err) {
+    if (String((err as Error).message).includes("(404)")) return null;
+    throw err;
+  }
+}

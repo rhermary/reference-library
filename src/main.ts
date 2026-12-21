@@ -1,8 +1,11 @@
 import "./style.css";
-import { $, app, commit, esc, lib, online, readFile, showPanel, togglePanel } from "./app";
+import { $, app, commit, esc, lib, online, readFile, showPanel } from "./app";
 import { initAuth, signIn, signOut } from "./auth";
 import { Library, SEP, splitList, type Article } from "./db";
 import { toBibtex } from "./lookup";
+import { useFolderCache } from "./cache";
+import { useFolder } from "./drive";
+import { currentFolder, foldersSupported, hasAccess, pickFolder, setCurrentFolder } from "./folder";
 import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
 import { attachPdf } from "./pdf";
 import { shortVenue } from "./venues";
@@ -22,7 +25,17 @@ Library.noteText = (k) => noteIndex.get(k);
 app.settings = loadSettings();
 let signedIn = false;
 
+/** The start-up animation, shown until the library or the start page is ready. */
+function setLoading(msg: string | null) {
+  $("loading").hidden = msg === null;
+  if (msg === null) return;
+  $("loading-text").textContent = msg;
+  $("status").textContent = "";
+  $("welcome").hidden = true;
+}
+
 function setStatus(msg: string) {
+  setLoading(null);
   $("status").textContent = msg;
 }
 
@@ -48,20 +61,14 @@ function fillSettings() {
   ($("pdfFolder") as HTMLInputElement).value = app.settings.pdfFolder;
 }
 
-/** The panels are part of the library page, so leave a map that covers it. */
-function showPage() {
-  app.closeMap();
-  closeDrawer();
-}
-
 $("settings-btn").onclick = () => {
-  showPage();
+  closeDrawer();
   fillSettings();
-  togglePanel("settings");
+  showPanel("settings");
 };
 $("tools-btn").onclick = () => {
-  showPage();
-  togglePanel("tools");
+  closeDrawer();
+  showPanel("tools");
 };
 $("add-btn").onclick = () => openAdd();
 $("organise-btn").onclick = () => void openOrganise();
@@ -307,15 +314,62 @@ function showLibrary() {
       .catch(() => undefined);
 }
 
-// Local-file mode: no OneDrive, useful for trying the app out.
+// ---------- Working in a folder on this computer ----------
+
+/** Save everything, then start again with the chosen folder (or OneDrive). */
+async function restart() {
+  await app.closeMap();
+  await app.store?.save();
+  location.reload();
+}
+
+async function chooseFolder() {
+  try {
+    const folder = await pickFolder();
+    if (!folder) return;
+    setCurrentFolder(folder.id);
+    if (app.store || app.localLibrary) await restart();
+    else await openFolder(folder);
+  } catch (err) {
+    showPanel(null);
+    setStatus(`Could not open the folder: ${(err as Error).message}`);
+  }
+}
+
+async function openFolder({ id, handle }: { id: string; handle: FileSystemDirectoryHandle }) {
+  if (!(await hasAccess(handle, true))) {
+    setStatus(`The browser needs your permission to use the folder "${handle.name}".`);
+    return;
+  }
+  useFolder(handle);
+  useFolderCache(id);
+  $("account").textContent = `Working in the folder "${handle.name}" on this computer. Nothing is read from or sent to OneDrive.`;
+  $("use-onedrive").hidden = false;
+  await openStore();
+}
+
+document.querySelectorAll<HTMLButtonElement>(".choose-folder").forEach((b) => {
+  b.hidden = !foldersSupported;
+  b.onclick = () => void chooseFolder();
+});
+document.querySelectorAll<HTMLElement>(".no-folders").forEach((p) => (p.hidden = foldersSupported));
+document.querySelectorAll<HTMLElement>(".use-onedrive").forEach((b) => {
+  b.onclick = () => {
+    setCurrentFolder(null);
+    void restart();
+  };
+});
+
+// A single database file: useful for trying the app out.
 $("local-file").onchange = async (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];
   if (!file) return;
   try {
-    setStatus("Opening…");
+    setLoading("Opening the database…");
     app.localLibrary = await Library.open(await readFile(file));
     showLibrary();
   } catch (err) {
+    $("welcome").hidden = false;
     setStatus((err as Error).message);
   }
 };
@@ -333,8 +387,36 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- Start ----------
 
+async function openStore() {
+  const path = app.settings.dbPath;
+  const store = new Store(path);
+  store.onState = showSync;
+  try {
+    await store.open(setLoading);
+    app.store = store;
+    showLibrary();
+  } catch (err) {
+    $("welcome").hidden = false;
+    setStatus(`Could not open ${path}: ${(err as Error).message}`);
+  }
+}
+
 async function start() {
   const { settings } = app;
+
+  const folder = await currentFolder();
+  if (folder) {
+    if (await hasAccess(folder.handle, false)) return openFolder(folder);
+    // The browser only lets us ask for the folder again after a click.
+    setLoading(null);
+    $("welcome").hidden = false;
+    $("welcome-new").hidden = true;
+    $("welcome-folder").hidden = false;
+    $("reopen-folder").textContent = `Open "${folder.handle.name}"`;
+    $("reopen-folder").onclick = () => void openFolder(folder);
+    return;
+  }
+
   if (!settings.clientId) {
     $("welcome").hidden = false;
     $("signin").hidden = true;
@@ -348,10 +430,12 @@ async function start() {
   }
   $("signout").hidden = !signedIn;
   if (!signedIn) {
+    $("loading").hidden = true; // a sign-in error stays on screen
     $("welcome").hidden = false;
     return;
   }
 
+  setLoading("Connecting to OneDrive…");
   try {
     const me = await getMe();
     const folder = await getAppFolder();
@@ -363,21 +447,12 @@ async function start() {
     return;
   }
 
-  if (!settings.dbPath) {
-    fillSettings();
-    showPanel("settings");
-    setStatus("Set the database path in Settings.");
-    return;
-  }
+  await openStore();
+}
 
-  app.store = new Store(settings.dbPath);
-  app.store.onState = showSync;
-  try {
-    await app.store.open(setStatus);
-    showLibrary();
-  } catch (err) {
-    setStatus(`Could not open ${settings.dbPath}: ${(err as Error).message}`);
-  }
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Keeps a copy of the app itself, so it opens without internet.
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
 }
 
 void start();

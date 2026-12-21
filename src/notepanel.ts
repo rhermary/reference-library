@@ -9,7 +9,7 @@ import type { Article, Highlight } from "./db";
 import { createEditor, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { body, loadNote, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
-import { ConflictError } from "./onedrive";
+import { ConflictError } from "./drive";
 
 export const COLORS: Record<string, string> = {
   yellow: "#ffe066",

@@ -1,9 +1,9 @@
 // "Organise PDFs": find every PDF in the app folder, match it to a reference,
 // and move it to PDFs/<VENUE>-<YEAR>/<citekey>.pdf after showing the plan.
 
-import { $, app, commit, esc, lib, showPanel, today } from "../app";
+import { $, app, commit, esc, lib, closePanel, showPanel, today } from "../app";
 import type { Article } from "../db";
-import * as drive from "../onedrive";
+import * as drive from "../drive";
 import { queryFromFileName } from "../lookup";
 import { pdfPathFor } from "../pdf";
 import { openAdd } from "./add";
@@ -20,7 +20,7 @@ let unmatched: drive.FileEntry[] = [];
 export async function openOrganise(): Promise<void> {
   const el = $("organise");
   showPanel("organise");
-  el.innerHTML = `<h2>Organise PDFs</h2><p class="muted" id="org-msg">Looking for PDFs in your OneDrive app folder…</p>`;
+  el.innerHTML = `<h2>Organise PDFs</h2><p class="muted" id="org-msg">Looking for PDFs in ${esc(drive.place)}…</p>`;
   let files: drive.FileEntry[];
   try {
     files = await drive.listPdfs((n) => ($("org-msg").textContent = `Found ${n} PDFs so far…`));
@@ -96,7 +96,7 @@ function render(total: number, inPlace: number, extra: number) {
     }
     <button class="ghost" id="org-close">Close</button>`;
 
-  $("org-close").onclick = () => showPanel(null);
+  $("org-close").onclick = () => closePanel("organise");
   const run = document.getElementById("org-run");
   if (run) run.onclick = () => void runMoves(run as HTMLButtonElement);
 

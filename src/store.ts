@@ -8,10 +8,10 @@
 // - Saving uploads the small file with If-Match. If another device saved first,
 //   we download its changes, add ours after them, and upload again.
 
-import { get, set, del } from "idb-keyval";
+import { get, set, del } from "./cache";
 import { changesPath, compact, decodeChanges, encodeChanges } from "./changes";
 import { Library, type Change } from "./db";
-import * as drive from "./onedrive";
+import * as drive from "./drive";
 
 interface Cached {
   eTag: string;
@@ -55,8 +55,9 @@ export class Store {
 
   /** Open from OneDrive, using the local copy of the database when it is still current. */
   async open(onProgress: (msg: string) => void): Promise<void> {
-    onProgress("Checking OneDrive…");
+    onProgress(`Checking ${drive.place}…`);
     const [bytes] = await Promise.all([this.loadDatabase(onProgress), this.loadChanges()]);
+    onProgress("Opening the library…");
     this.library = await Library.open(bytes);
     this.pending = (await get<Change[]>(pendingKey(this.path))) ?? [];
     for (const change of [...this.saved, ...this.pending]) this.library.apply(change);
@@ -69,7 +70,7 @@ export class Store {
     const remote = await this.findDatabase();
     const cached = await get<Cached>(cacheKey(this.path));
     if (cached && cached.eTag === remote.eTag) {
-      onProgress("Opening cached copy…");
+      onProgress("Opening the library…");
       return cached.bytes;
     }
     onProgress(`Downloading database (${(remote.size / 1e6).toFixed(1)} MB)…`);
@@ -95,7 +96,7 @@ export class Store {
       try {
         await drive.downloadById(item.id, check);
       } catch (err) {
-        throw new Error(`${(err as Error).message} | Size on OneDrive: ${item.size} bytes. Nothing was overwritten.`);
+        throw new Error(`${(err as Error).message} | Size in ${drive.place}: ${item.size} bytes. Nothing was overwritten.`);
       }
     }
     this.saved = saved;

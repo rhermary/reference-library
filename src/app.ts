@@ -12,7 +12,7 @@ export const app = {
   refresh: () => {},
   /** The map being shown, if any (set by maps). */
   openMapPath: null as string | null,
-  closeMap: () => {},
+  closeMap: async (): Promise<void> => {},
   /** Draw the main sidebar again, and read the list of maps again (set by nav). */
   navChanged: () => {},
   mapsChanged: async (): Promise<void> => {},
@@ -27,7 +27,7 @@ export function lib(): Library {
 
 export const online = () => app.store !== null;
 
-/** Apply a change and, when connected to OneDrive, queue it for saving. */
+/** Apply a change and, when the app has a folder to save in, queue it for saving. */
 export async function commit(change: Change): Promise<void> {
   if (app.store) await app.store.change(change);
   else lib().apply(change);
@@ -43,17 +43,37 @@ export function esc(s: unknown): string {
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
-/** Show one panel (add / organise / import / settings / tools) and hide the others. */
-export function showPanel(id: string | null): void {
-  for (const p of ["settings", "tools", "add", "organise", "import"]) {
-    $(p).hidden = p !== id;
-  }
-  if (id) $(id).scrollIntoView({ behavior: "smooth", block: "start" });
+// Panels (add / organise / import / settings / tools) are pop-ups. Each one is a
+// <dialog> around the element with the panel's id.
+
+const panelDialog = (id: string) => $(id).closest("dialog")!;
+
+/** Open a panel over whatever is showing. */
+export function openPanel(id: string): void {
+  const d = panelDialog(id);
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
 }
 
-export function togglePanel(id: string): void {
-  const wasOpen = !$(id).hidden;
-  showPanel(wasOpen ? null : id);
+export function closePanel(id: string): void {
+  panelDialog(id).close();
+}
+
+/** Open one panel and close the others; null closes them all. */
+export function showPanel(id: string | null): void {
+  for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.panel[open]")) {
+    if (!id || d !== panelDialog(id)) d.close();
+  }
+  if (id) openPanel(id);
+}
+
+for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.panel")) {
+  d.querySelector<HTMLElement>(".panel-close")!.onclick = () => d.close();
+  // Forms only close with the button or Escape, so a stray click doesn't lose what was typed.
+  if (d.hasAttribute("data-light"))
+    d.addEventListener("pointerdown", (e) => {
+      if (e.target === d) d.close();
+    });
 }
 
 export function readFile(file: File): Promise<Uint8Array> {

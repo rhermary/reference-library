@@ -3,7 +3,7 @@
 export interface Settings {
   /** Application (client) ID of the Microsoft Entra app registration. */
   clientId: string;
-  /** Path of the database inside OneDrive, e.g. "Research/Library/overview.sqlite". */
+  /** Path of the database inside the app folder, e.g. "database.sqlite". */
   dbPath: string;
   /** Folder holding the PDFs, named <citekey>.pdf. */
   pdfFolder: string;

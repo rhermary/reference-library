@@ -269,6 +269,13 @@ a.cite:hover { text-decoration: underline; }
 /* iOS zooms the page when a smaller text field gets the focus. */
 @media (pointer: coarse) { .note-edit .cm-editor, .node-edit .cm-editor, .hl-list textarea, #nav form input { font-size: 16px; } }
 
+.panel { width: min(640px, 94vw); max-height: min(860px, 90dvh); padding: 1.1rem 1.2rem 1.2rem; overflow: auto; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 48px rgba(0,0,0,.35); }
+.panel::backdrop { background: rgba(0,0,0,.4); }
+.panel h2 { margin: 0 2.5rem .8rem 0; font-size: 1.1rem; }
+.panel-close { position: sticky; top: 0; z-index: 1; float: right; background: var(--surface) !important; }
+.tool-list { display: flex; flex-direction: column; gap: .5rem; }
+.tool-list button { text-align: left; }
 #note-popup { width: min(820px, 94vw); height: min(860px, 90dvh); max-width: none; max-height: none; padding: 0; color: var(--text); background: var(--surface);
   border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 48px rgba(0,0,0,.35); }
 #note-popup[open] { display: flex; flex-direction: column; }
@@ -355,4 +362,15 @@ a.cite:hover { text-decoration: underline; }
 #map-search { padding: .7rem; }
 #map-search input { margin: 0 0 .4rem; }
 @media (hover: none) { #map-world .handle, #map-world .resize { opacity: .8; } }
+/* Start-up animation: the books of the logo, lifted one after the other. */
+#loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; min-height: 60dvh; color: var(--muted); }
+#loading[hidden] { display: none; }
+#loading p { margin: 0; }
+.books { display: flex; align-items: flex-end; gap: 6px; height: 56px; }
+.books i { width: 10px; height: 34px; border-radius: 3px; background: var(--brand); animation: lift 1.1s ease-in-out infinite; }
+.books i:nth-child(2) { height: 42px; animation-delay: .15s; }
+.books i:nth-child(3) { background: var(--edge-read); animation-delay: .3s; }
+@keyframes lift { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-12px); } }
+@media (prefers-reduced-motion: reduce) { .books i { animation-name: fade; } }
+@keyframes fade { 50% { opacity: .35; } }
 #status:empty { display: none; }

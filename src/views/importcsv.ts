@@ -3,7 +3,7 @@
 //   title, pdf, tags, projects, status
 // Tags and projects are separated by ";" or ",". Status is a name ("To Read") or code (-1).
 
-import { $, commit, esc, lib, readFile, showPanel } from "../app";
+import { $, closePanel, commit, esc, lib, readFile, showPanel } from "../app";
 import { normTitle, splitList, type Article } from "../db";
 import { queryFromFileName } from "../lookup";
 import { openAdd } from "./add";
@@ -85,7 +85,7 @@ export function openImport(): void {
     <label class="file">CSV file<input id="imp-file" type="file" accept=".csv,text/csv" /></label>
     <div id="imp-result"></div>
     <button class="ghost" id="imp-close">Close</button>`;
-  $("imp-close").onclick = () => showPanel(null);
+  $("imp-close").onclick = () => closePanel("import");
   ($("imp-file") as HTMLInputElement).onchange = async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
