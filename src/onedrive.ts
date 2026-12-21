@@ -18,6 +18,16 @@ export interface DriveItem {
   webUrl: string;
 }
 
+/**
+ * Link that opens an item on the OneDrive website. Personal accounts can get a webUrl on
+ * microsoftpersonalcontent.com, an API host that only shows "Access token is empty" in a tab.
+ */
+export function openInOneDrive(item: Pick<DriveItem, "id" | "webUrl">): string {
+  if (!item.webUrl || !new URL(item.webUrl).hostname.endsWith("microsoftpersonalcontent.com")) return item.webUrl;
+  const cid = item.id.split("!")[0];
+  return `https://onedrive.live.com/?${new URLSearchParams({ id: item.id, cid })}`;
+}
+
 /** Raised when the file changed on OneDrive since we opened it. */
 export class ConflictError extends Error {
   constructor() {
