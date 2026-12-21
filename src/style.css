@@ -162,3 +162,50 @@ body.viewing { overflow: hidden; }
 .badge.submission { color: var(--pdf-submission); border-color: currentColor; }
 .badge.tocheck { color: var(--pdf-tocheck); border-color: currentColor; }
 .badge.unknown { color: var(--pdf-unknown); border-color: currentColor; }
+
+/* Reader: PDF + note panel */
+.viewer-body { flex: 1; display: flex; min-height: 0; }
+.viewer-body #viewer-pages { flex: 1; min-width: 0; }
+#reader-panel { display: none; width: min(42%, 560px); flex-direction: column; min-height: 0;
+  background: var(--surface); border-left: 1px solid var(--line); color: var(--text); }
+body.panel-open #reader-panel { display: flex; }
+body.panel-open #viewer-note { background: var(--accent); color: var(--on-accent); }
+#viewer-note { background: transparent; color: var(--text); border-color: var(--line); }
+#reader-panel .tabs { display: flex; gap: .3rem; align-items: center; padding: .5rem .7rem; border-bottom: 1px solid var(--line); }
+#reader-panel .tabs button { background: none; border: none; color: var(--muted); padding: .35rem .6rem; border-radius: 6px; font-size: .9rem; }
+#reader-panel .tabs button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+#reader-panel .grow { flex: 1; }
+#reader-panel .small, .small { font-size: .8rem; }
+#tab-note, #tab-highlights { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: .6rem .7rem; }
+#tab-note[hidden], #tab-highlights[hidden] { display: none; }
+.note-tools { align-items: center; margin-bottom: .4rem; }
+#note-text { flex: 1; width: 100%; resize: none; font: 15px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--text); }
+#note-preview { flex: 1; overflow: auto; padding: 0 .3rem; line-height: 1.55; }
+.markdown mark { background: #ffe066; color: #111; padding: 0 .1em; }
+.markdown blockquote { border-left: 3px solid var(--line); margin: .5rem 0; padding-left: .7rem; color: var(--muted); }
+#tab-highlights { overflow: auto; }
+#hl-list { list-style: none; margin: 0; padding: 0; }
+#hl-list li { padding: .6rem 0; border-bottom: 1px solid var(--line); }
+#hl-list .hl-head { display: flex; gap: .6rem; align-items: center; font-size: .8rem; }
+#hl-list .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
+#hl-list blockquote { margin: .35rem 0; padding-left: .6rem; border-left: 3px solid var(--line); font-size: .9rem; cursor: pointer; }
+#hl-list textarea { width: 100%; font: inherit; font-size: .85rem; padding: .3rem .5rem; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--page); color: var(--text); resize: vertical; }
+button.link { background: none; border: none; padding: 0; color: var(--accent); font-size: .8rem; cursor: pointer; }
+button.link.danger { color: var(--danger); }
+
+/* Highlights on the page */
+#viewer-pages .marks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#viewer-pages .mark { position: absolute; mix-blend-mode: multiply; opacity: .55; border-radius: 2px; }
+#viewer-pages .textLayer { z-index: 2; }
+#hl-toolbar { position: absolute; z-index: 30; display: flex; gap: .4rem; padding: .4rem .5rem; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+#hl-toolbar[hidden] { display: none; }
+#hl-toolbar button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(0,0,0,.15); padding: 0; }
+
+@media (max-width: 900px) {
+  /* On phones and portrait tablets the note covers the PDF; the Note button switches. */
+  body.panel-open #reader-panel { position: absolute; inset: 3rem 0 0 0; width: auto; border-left: none; z-index: 3; }
+  .viewer-body { position: relative; }
+}

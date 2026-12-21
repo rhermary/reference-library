@@ -124,6 +124,7 @@ function card(a: Article, i: number): string {
               ? `<label class="small button ghost">Attach PDF<input type="file" accept="application/pdf" data-act="attach" hidden /></label>`
               : ""
         }
+        ${online() ? `<button class="small ghost" data-act="note">Note</button>` : ""}
         <button class="small ghost" data-act="edit">Edit</button>
         </div>
         <div class="group links">
@@ -219,8 +220,8 @@ $("results").addEventListener("click", async (e) => {
   const li = target.closest<HTMLElement>("li[data-i]");
   if (!act || !li) return;
   const a = rows[Number(li.dataset.i)];
-  // The viewer (pdf.js) is loaded on first use to keep startup fast.
-  if (act === "open" && a.pdf_path) void import("./viewer").then((v) => v.openViewer(a.pdf_path!, a.title));
+  // The reader (pdf.js, notes) is loaded on first use to keep startup fast.
+  if (act === "open" || act === "note") void import("./reader").then((r) => r.openPaper(a));
   if (act === "expand") expand(li, !li.classList.contains("open"));
   if (act === "edit") openEditor(li, a);
   if (act === "save-edit") await saveEditor(li, a);

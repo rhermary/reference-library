@@ -49,6 +49,19 @@ export interface Project {
   count: number;
 }
 
+/** A highlight made in the app. Rects are fractions (0–1) of the page size. */
+export interface Highlight {
+  id: string;
+  citekey: string;
+  title: string;
+  page: number;
+  rects: { x: number; y: number; w: number; h: number }[];
+  text: string;
+  color: string;
+  comment: string;
+  created: string;
+}
+
 export interface NewArticle {
   citekey: string;
   title: string;
@@ -72,6 +85,9 @@ export type Change =
   | { kind: "tags"; citekey: string; title: string; tags: string[] }
   | { kind: "add"; article: NewArticle; date: string }
   | { kind: "pdf"; citekey: string; title: string; path: string; date: string; source?: string; detail?: string }
+  | { kind: "highlight"; highlight: Highlight }
+  | { kind: "highlight-edit"; id: string; color?: string; comment?: string }
+  | { kind: "highlight-delete"; id: string }
   | { kind: "pdfsource"; citekey: string; title: string; source: string; detail: string }
   | { kind: "pdfs"; items: { citekey: string; title: string; path: string; source?: string; detail?: string }[]; date: string }
   | { kind: "project"; name: string }
@@ -139,6 +155,10 @@ export class Library {
         PRIMARY KEY(citekey, title));
       CREATE TABLE IF NOT EXISTS projects(
         id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+      CREATE TABLE IF NOT EXISTS highlights(
+        id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, rects TEXT,
+        text TEXT, color TEXT, comment TEXT, created TEXT);
+      CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title);
       CREATE TABLE IF NOT EXISTS article_projects(
         citekey TEXT, title TEXT, project_id INTEGER REFERENCES projects(id),
         PRIMARY KEY(citekey, title, project_id));
@@ -285,6 +305,13 @@ export class Library {
     return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? AND a.title = ?`, [citekey, title])[0];
   }
 
+  highlights(citekey: string, title: string): Highlight[] {
+    return this.rows<Record<string, SqlValue>>(
+      "SELECT * FROM highlights WHERE citekey = ? AND title = ? ORDER BY page, created",
+      [citekey, title],
+    ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
+  }
+
   hasCitekey(citekey: string): boolean {
     return this.value("SELECT 1 FROM articles WHERE citekey = ? LIMIT 1", [citekey]) !== undefined;
   }
@@ -357,6 +384,22 @@ export class Library {
       }
       case "pdf":
         this.setPdf(change, change.date);
+        break;
+      case "highlight": {
+        const h = change.highlight;
+        this.db.run(
+          `INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [h.id, h.citekey, h.title, h.page, JSON.stringify(h.rects), h.text, h.color, h.comment, h.created],
+        );
+        break;
+      }
+      case "highlight-edit":
+        if (change.color !== undefined) this.db.run("UPDATE highlights SET color = ? WHERE id = ?", [change.color, change.id]);
+        if (change.comment !== undefined) this.db.run("UPDATE highlights SET comment = ? WHERE id = ?", [change.comment, change.id]);
+        break;
+      case "highlight-delete":
+        this.db.run("DELETE FROM highlights WHERE id = ?", [change.id]);
         break;
       case "pdfsource":
         this.db.run("UPDATE pdf_files SET source = ?, source_detail = ? WHERE citekey = ? AND title = ?", [

@@ -1,6 +1,7 @@
 // PDF viewer inside the app (pdf.js). Pages are drawn when they scroll into view,
-// with a text layer so text can be selected and copied. Opened PDFs are kept in
-// the browser cache (IndexedDB) so they open instantly and offline next time.
+// with a text layer so text can be selected, and a highlight layer on top.
+// Opened PDFs are kept in the browser cache (IndexedDB) so they open instantly
+// and offline next time.
 
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -19,6 +20,16 @@ let task: pdfjs.PDFDocumentLoadingTask | null = null;
 let zoom = 1; // relative to "fit width"
 let observer: IntersectionObserver | null = null;
 
+/** Called after each page is drawn, so highlights can be painted on it. */
+export const hooks = {
+  pageDrawn: (_page: HTMLElement, _n: number) => {},
+  closed: () => {},
+};
+
+export function currentDoc(): pdfjs.PDFDocumentProxy | null {
+  return doc;
+}
+
 async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: string }> {
   const item = await drive.getItem(path);
   const key = `pdf:${item.id}`;
@@ -35,10 +46,15 @@ async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: str
   return { bytes, webUrl: item.webUrl };
 }
 
-export async function openViewer(path: string, title: string): Promise<void> {
+export function showViewer(title: string): void {
   $("viewer").hidden = false;
   document.body.classList.add("viewing");
   $("viewer-title").textContent = title;
+}
+
+/** Open a PDF stored in OneDrive. */
+export async function openViewer(path: string, title: string): Promise<void> {
+  showViewer(title);
   const pages = $("viewer-pages");
   pages.innerHTML = `<p class="muted center">Loading the PDF…</p>`;
   try {
@@ -62,7 +78,7 @@ export async function showPdf(bytes: Uint8Array, webUrl = ""): Promise<void> {
   await layout();
 }
 
-function closeViewer() {
+export function closeViewer(): void {
   observer?.disconnect();
   void task?.destroy();
   task = null;
@@ -70,6 +86,7 @@ function closeViewer() {
   $("viewer-pages").innerHTML = "";
   $("viewer").hidden = true;
   document.body.classList.remove("viewing");
+  hooks.closed();
 }
 
 /** Create one placeholder per page at the right size; draw them lazily. */
@@ -101,6 +118,9 @@ async function layout() {
     div.dataset.page = String(n);
     div.style.width = `${base.width * scale}px`;
     div.style.height = `${base.height * scale}px`;
+    const marks = document.createElement("div");
+    marks.className = "marks";
+    div.appendChild(marks);
     pages.appendChild(div);
     observer.observe(div);
   }
@@ -117,7 +137,7 @@ async function drawPage(div: HTMLElement, n: number, scale: number) {
   canvas.height = Math.floor(viewport.height * ratio);
   canvas.style.width = `${viewport.width}px`;
   canvas.style.height = `${viewport.height}px`;
-  div.appendChild(canvas);
+  div.prepend(canvas);
   await page.render({
     canvas,
     viewport,
@@ -131,6 +151,14 @@ async function drawPage(div: HTMLElement, n: number, scale: number) {
   div.style.setProperty("--scale-round-y", "1px");
   div.appendChild(text);
   await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport }).render();
+  hooks.pageDrawn(div, n);
+}
+
+/** Scroll to a page, optionally to a vertical position on it (0–1). */
+export function goTo(page: number, y = 0): void {
+  const div = $("viewer-pages").querySelector<HTMLElement>(`.page[data-page="${page}"]`);
+  if (!div) return;
+  $("viewer-pages").scrollTo({ top: div.offsetTop + y * div.offsetHeight - 60, behavior: "smooth" });
 }
 
 function setZoom(factor: number) {
@@ -138,6 +166,11 @@ function setZoom(factor: number) {
   const pages = $("viewer-pages");
   const pos = pages.scrollTop / Math.max(1, pages.scrollHeight);
   void layout().then(() => (pages.scrollTop = pos * pages.scrollHeight));
+}
+
+/** Re-fit the pages, e.g. when the side panel opens or closes. */
+export function refit(): void {
+  if (doc) setZoom(1);
 }
 
 $("viewer-close").onclick = closeViewer;
