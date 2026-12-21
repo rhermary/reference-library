@@ -36,37 +36,31 @@
     </header>
 
     <main>
+      <div id="loading" role="status">
+        <div class="books" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p id="loading-text">Starting…</p>
+      </div>
+
       <section id="welcome" class="card" hidden>
-        <p>Sign in with your Microsoft account to open your reference database from OneDrive.</p>
-        <button id="signin">Sign in with Microsoft</button>
-        <p class="muted">Or try it with a local copy (changes stay in this tab until you download them):</p>
-        <label class="file">Open a local .sqlite file<input id="local-file" type="file" accept=".sqlite,.db" /></label>
-      </section>
-
-      <section id="settings" class="card" hidden>
-        <h2>Settings</h2>
-        <p id="account" class="muted"></p>
-        <label>Microsoft app (client) ID<input id="clientId" autocomplete="off" /></label>
-        <label>Database path (inside the app folder)<input id="dbPath" placeholder="database.sqlite" /></label>
-        <label>PDF folder (inside the app folder)<input id="pdfFolder" placeholder="PDFs" /></label>
-        <div class="row">
-          <button id="settings-save">Save settings</button>
-          <button id="signout" class="ghost" hidden>Sign out</button>
+        <div id="welcome-folder" hidden>
+          <p>Your library is in a folder on this computer. The browser asks for your permission to use it again.</p>
+          <div class="row wrap">
+            <button id="reopen-folder"></button>
+            <button class="choose-folder ghost">Open another folder</button>
+            <button class="use-onedrive ghost">Use OneDrive</button>
+          </div>
+        </div>
+        <div id="welcome-new">
+          <p>Sign in with your Microsoft account to open your library from OneDrive.</p>
+          <button id="signin">Sign in with Microsoft</button>
+          <h3>Or work on this computer</h3>
+          <p class="muted">Open a copy of the app folder, with the database, <code>PDFs</code>, <code>Notes</code> and <code>Maps</code> in it. Changes are saved in that folder.</p>
+          <button class="choose-folder ghost">Open a folder</button>
+          <p class="no-folders muted">This browser can't work in a local folder. Chrome and Edge on a computer can.</p>
+          <p class="muted">To only try the app, open a database file. Changes stay in this tab until you download them.</p>
+          <label class="file">Open a .sqlite file<input id="local-file" type="file" accept=".sqlite,.db" /></label>
         </div>
       </section>
-
-      <section id="tools" class="card" hidden>
-        <h2>Tools</h2>
-        <div class="row wrap">
-          <button id="organise-btn" class="ghost">Organise PDFs</button>
-          <button id="import-btn" class="ghost">Import a CSV list</button>
-          <button id="download" class="ghost">Download a copy of the database</button>
-        </div>
-      </section>
-
-      <section id="add" class="card" hidden></section>
-      <section id="organise" class="card" hidden></section>
-      <section id="import" class="card" hidden></section>
 
       <p id="status" class="muted"></p>
 
@@ -85,6 +79,50 @@
         <aside id="sidebar" aria-label="Filters"></aside>
       </section>
     </main>
+
+    <dialog class="panel" data-light>
+      <button class="panel-close ghost small" aria-label="Close">✕</button>
+      <div id="settings">
+        <h2>Settings</h2>
+        <p id="account" class="muted"></p>
+        <label>Database path (inside the app folder)<input id="dbPath" placeholder="database.sqlite" /></label>
+        <label>PDF folder (inside the app folder)<input id="pdfFolder" placeholder="PDFs" /></label>
+        <label>Microsoft app (client) ID<input id="clientId" autocomplete="off" /></label>
+        <div class="row wrap">
+          <button id="settings-save">Save settings</button>
+          <button id="signout" class="ghost" hidden>Sign out</button>
+        </div>
+        <h3>Where the library is</h3>
+        <div class="row wrap">
+          <button class="choose-folder ghost">Open a folder on this computer</button>
+          <button id="use-onedrive" class="use-onedrive ghost" hidden>Use OneDrive</button>
+        </div>
+        <p class="no-folders muted">This browser can't work in a local folder. Chrome and Edge on a computer can.</p>
+      </div>
+    </dialog>
+    <dialog class="panel" data-light>
+      <button class="panel-close ghost small" aria-label="Close">✕</button>
+      <div id="tools">
+        <h2>Tools</h2>
+        <div class="tool-list">
+          <button id="organise-btn" class="ghost">Organise PDFs</button>
+          <button id="import-btn" class="ghost">Import a CSV list</button>
+          <button id="download" class="ghost">Download a copy of the database</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog class="panel">
+      <button class="panel-close ghost small" aria-label="Close">✕</button>
+      <div id="organise"></div>
+    </dialog>
+    <dialog class="panel">
+      <button class="panel-close ghost small" aria-label="Close">✕</button>
+      <div id="import"></div>
+    </dialog>
+    <dialog class="panel">
+      <button class="panel-close ghost small" aria-label="Close">✕</button>
+      <div id="add"></div>
+    </dialog>
 
     <div id="viewer" hidden>
       <div class="viewer-bar">

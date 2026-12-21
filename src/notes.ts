@@ -2,9 +2,9 @@
 // compatible with the Obsidian Reference Linker plugin (same frontmatter, and an
 // "## Annotations" section at the end that is rewritten from the highlights).
 
-import { get, set } from "idb-keyval";
+import { get, set } from "./cache";
 import type { Article, Highlight } from "./db";
-import * as drive from "./onedrive";
+import * as drive from "./drive";
 import { shortVenue } from "./venues";
 
 export const NOTES_FOLDER = "Notes";

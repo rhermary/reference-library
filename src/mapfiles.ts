@@ -1,7 +1,7 @@
 // Where mind maps are stored: Maps/<project>/<name>.canvas, or Maps/<name>.canvas
 // for a map that belongs to no project.
 
-import * as drive from "./onedrive";
+import * as drive from "./drive";
 
 export const MAPS_FOLDER = "Maps";
 

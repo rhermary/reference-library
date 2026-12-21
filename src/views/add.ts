@@ -1,7 +1,7 @@
 // "Add paper": paste a link, id or title, pick the right match, check the
 // details, attach the PDF and save.
 
-import { $, app, commit, esc, lib, online, readFile, today } from "../app";
+import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { uniqueCitekey, makeCitekey } from "../citekey";
 import { splitList, type Article, type NewArticle } from "../db";
 import { lookup, toBibtex, type Candidate } from "../lookup";
@@ -23,11 +23,9 @@ export function openAdd(prefill = "", onDone?: (a: Article) => void): void {
     <div id="add-form"></div>
     <div class="row"><button class="ghost" id="add-close">Close</button>
       <button class="ghost" id="add-manual">Enter details by hand</button></div>`;
-  // Shown on top of the other panels, so an import or organise list stays open below it.
-  for (const p of ["settings", "tools"]) $(p).hidden = true;
-  el.hidden = false;
-  el.scrollIntoView({ behavior: "smooth", block: "start" });
-  $("add-close").onclick = () => (el.hidden = true);
+  // Opens over the other panels, so an import or organise list is still there after.
+  openPanel("add");
+  $("add-close").onclick = () => closePanel("add");
   $("add-manual").onclick = () =>
     renderForm({ title: "", authors: [], venue: "", year: new Date().getFullYear(), link: "", pdfLink: "", source: "dblp" }, onDone);
   $("add-find").onsubmit = async (e) => {
@@ -102,7 +100,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
         online()
           ? `<label class="file">PDF (optional)<input name="pdf" type="file" accept="application/pdf" /></label>
              <p class="muted" id="add-path"></p>`
-          : `<p class="muted">PDF upload needs OneDrive (you're using a local file).</p>`
+          : `<p class="muted">PDFs can't be added when only a database file is open.</p>`
       }
       <div class="row"><button>Add to library</button><button type="button" class="ghost" id="add-bib">Copy BibTeX</button></div>
     </form>`;
@@ -129,7 +127,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
 
   $("add-dupe")?.addEventListener("click", () => {
     ($("q") as HTMLInputElement).value = dupes[0].citekey;
-    $("add").hidden = true;
+    showPanel(null);
     app.refresh();
   });
 
@@ -170,7 +168,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
       }
       $("status").textContent = `Added ${citekey}.`;
       ($("q") as HTMLInputElement).value = citekey;
-      $("add").hidden = true;
+      closePanel("add");
       app.refresh();
       const added = lib().get(citekey, article.title);
       if (added) onDone?.(added);

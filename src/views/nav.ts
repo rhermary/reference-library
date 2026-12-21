@@ -69,7 +69,7 @@ function onClick(e: Event) {
     renderNav();
     $("nav").querySelector<HTMLInputElement>("form input")?.focus();
   } else {
-    app.closeMap();
+    void app.closeMap();
     closeDrawer();
     setProject(project ?? null);
     window.scrollTo({ top: 0 });
@@ -82,7 +82,7 @@ async function onSubmit(form: HTMLFormElement) {
   if (form.dataset.form === "project") {
     addingProject = false;
     await commit({ kind: "project", name });
-    app.closeMap();
+    void app.closeMap();
     closeDrawer();
     setProject(name);
   } else {

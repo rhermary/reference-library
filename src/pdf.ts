@@ -3,7 +3,7 @@
 import { commit, pdfRoot, today } from "./app";
 import type { Article } from "./db";
 import { pdfFolderFor } from "./lookup";
-import * as drive from "./onedrive";
+import * as drive from "./drive";
 import { classifyPdf } from "./pdfsource";
 
 export function pdfPathFor(a: Pick<Article, "citekey" | "venue" | "year">): string {
