@@ -1,22 +1,29 @@
 // Mind maps: JSON Canvas files (the format of Obsidian's Canvas, https://jsoncanvas.org)
-// in Maps/<name>.canvas. Papers are "file" nodes pointing at their note
+// in Maps/<project>/<name>.canvas. Papers are "file" nodes pointing at their note
 // (Notes/<citekey>.md), so the same canvas opens in Obsidian.
 //
 // Interactions (mouse, pen or touch):
 //   drag the background to pan, wheel / pinch to zoom
+//   click a paper to open its note
+//   double-click (double-tap) a card, group or link to edit it, or press Enter / Edit when it is selected
+//   double-click the background to add a text card
 //   drag a card to move it, drag its corner to resize
 //   drag the dot on a card's edge onto another card to link them
-//   double-click (double-tap) the background to add a text card, a card to edit or open it
 //   select a card or link and press Delete (or the bin button) to remove it
 
+import type { EditorView } from "@codemirror/view";
 import { get, set } from "idb-keyval";
-import { $, esc, lib } from "./app";
+import { $, app, esc, lib } from "./app";
+import { citedPaper } from "./cite";
 import type { Article } from "./db";
+import { createEditor, textOf } from "./editor";
+import { mapFile, mapPath, sameFolder } from "./mapfiles";
+import { clickedCite, renderMarkdown } from "./markdown";
+import { openCited, openNotePopup } from "./notepopup";
 import { notePath } from "./notes";
 import * as drive from "./onedrive";
 import { shortVenue } from "./venues";
-
-export const MAPS_FOLDER = "Maps";
+import { bindZoom } from "./zoom";
 
 type Side = "top" | "right" | "bottom" | "left";
 interface CNode {
@@ -51,146 +58,218 @@ interface Canvas {
 const PRESETS: Record<string, string> = { "1": "#e03131", "2": "#f08c00", "3": "#f2c200", "4": "#2f9e44", "5": "#1c7ed6", "6": "#7048e8" };
 const colorOf = (c?: string) => (c ? PRESETS[c] ?? c : "");
 
-let name = "";
+/** An open map. Saves keep a reference to it, so they finish correctly after another map is opened. */
+interface OpenMap {
+  path: string;
+  canvas: Canvas;
+  /** "" until the file exists on OneDrive. */
+  eTag: string;
+  dirty: boolean;
+  saving: Promise<void>;
+}
+
+let map: OpenMap | null = null;
 let canvas: Canvas = { nodes: [], edges: [] };
-let eTag = "";
 let view = { x: 0, y: 0, k: 1 };
 let selected: { kind: "node" | "edge"; id: string } | null = null;
+let editing: { node: CNode; editor: EditorView; finish: () => void } | null = null;
 let saveTimer: number | undefined;
 
 const uid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 
 // ---------- Files ----------
 
-const mapPath = (n: string) => `${MAPS_FOLDER}/${n}.canvas`;
-const cacheKey = (n: string) => `map:${n}`;
+interface CachedMap {
+  canvas: Canvas;
+  eTag: string;
+  /** Has changes that never reached OneDrive. */
+  dirty?: boolean;
+}
 
-async function loadMap(n: string): Promise<void> {
-  name = n;
+const cacheKey = (path: string) => `map:${path}`;
+
+async function loadMap(path: string): Promise<OpenMap> {
+  const cached = await get<CachedMap>(cacheKey(path));
+  const opened = (c: Partial<Canvas> | undefined, eTag: string, dirty = false): OpenMap => ({
+    path,
+    canvas: { nodes: c?.nodes ?? [], edges: c?.edges ?? [] },
+    eTag,
+    dirty,
+    saving: Promise.resolve(),
+  });
   try {
-    const item = await drive.getItemOrNull(mapPath(n));
-    if (!item) {
-      canvas = { nodes: [], edges: [] };
-      eTag = "";
-      return;
-    }
+    const item = await drive.getItemOrNull(path);
+    // Changes kept on this device: carry on with them. Saving finds out if the file changed since.
+    if (cached?.dirty) return opened(cached.canvas, cached.eTag, true);
+    if (!item) return opened(undefined, "");
     const text = new TextDecoder().decode(await drive.downloadById(item.id));
-    canvas = normalise(JSON.parse(text || "{}"));
-    eTag = item.eTag;
-    await set(cacheKey(n), { canvas, eTag });
-  } catch {
-    const cached = await get<{ canvas: Canvas; eTag: string }>(cacheKey(n));
-    canvas = cached?.canvas ?? { nodes: [], edges: [] };
-    eTag = cached?.eTag ?? "";
-    setState("Offline: changes stay on this device");
+    const m = opened(JSON.parse(text || "{}"), item.eTag);
+    await set(cacheKey(path), { canvas: m.canvas, eTag: m.eTag } satisfies CachedMap);
+    return m;
+  } catch (err) {
+    if (!cached) throw err;
+    return opened(cached.canvas, cached.eTag, cached.dirty);
   }
 }
 
-function normalise(c: Partial<Canvas>): Canvas {
-  return { nodes: c.nodes ?? [], edges: c.edges ?? [] };
-}
-
 function scheduleSave() {
+  if (!map) return;
+  map.dirty = true;
   setState("Unsaved");
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => void saveMap(), 1500);
 }
 
-async function saveMap(force = false) {
+function saveMap(force = false): Promise<void> {
   window.clearTimeout(saveTimer);
-  await set(cacheKey(name), { canvas, eTag });
-  const bytes = new TextEncoder().encode(JSON.stringify(canvas, null, "\t"));
-  try {
-    const item = await drive.upload(mapPath(name), bytes, force || !eTag ? undefined : eTag);
-    eTag = item.eTag;
-    await set(cacheKey(name), { canvas, eTag });
-    setState("Saved");
-  } catch (err) {
-    if (err instanceof drive.ConflictError) {
-      setState("Changed elsewhere");
-      const keep = $("map-conflict");
-      keep.hidden = false;
-      keep.innerHTML = `This map was changed somewhere else (Obsidian or another device).
-        <button class="small" id="mc-mine">Keep mine</button> <button class="small ghost" id="mc-theirs">Load theirs</button>`;
-      $("mc-mine").onclick = () => ((keep.hidden = true), void saveMap(true));
-      $("mc-theirs").onclick = async () => ((keep.hidden = true), await loadMap(name), render());
-    } else setState("Saved on this device only");
-  }
+  const m = map;
+  if (!m || (!m.dirty && !force)) return m?.saving ?? Promise.resolve();
+  const text = JSON.stringify(m.canvas, null, "\t");
+  const copy: Canvas = JSON.parse(text);
+  m.dirty = false;
+  setState("Saving…");
+  m.saving = m.saving.then(async () => {
+    await set(cacheKey(m.path), { canvas: copy, eTag: m.eTag, dirty: true } satisfies CachedMap);
+    try {
+      const item = await drive.upload(m.path, new TextEncoder().encode(text), force ? undefined : m.eTag || "new");
+      m.eTag = item.eTag;
+      await set(cacheKey(m.path), { canvas: copy, eTag: m.eTag } satisfies CachedMap);
+      if (map === m && !m.dirty) setState("Saved");
+    } catch (err) {
+      m.dirty = true;
+      if (map !== m) return; // kept on this device, saved the next time it is opened
+      if (err instanceof drive.ConflictError) showConflict(m);
+      else setState("Saved on this device only");
+    }
+  });
+  return m.saving;
+}
+
+function showConflict(m: OpenMap) {
+  setState("Changed elsewhere");
+  const box = $("map-conflict");
+  box.hidden = false;
+  box.innerHTML = `This map was changed somewhere else (Obsidian or another device).
+    <button class="small" id="mc-mine">Keep mine</button> <button class="small ghost" id="mc-theirs">Load theirs</button>`;
+  $("mc-mine").onclick = () => {
+    box.hidden = true;
+    void saveMap(true);
+  };
+  $("mc-theirs").onclick = async () => {
+    box.hidden = true;
+    editing?.finish();
+    window.clearTimeout(saveTimer);
+    m.dirty = false;
+    await set(cacheKey(m.path), { canvas: m.canvas, eTag: "" } satisfies CachedMap);
+    await openMap(m.path);
+  };
 }
 
 function setState(t: string) {
-  const el = document.getElementById("map-state");
-  if (el) el.textContent = t;
+  $("map-state").textContent = t;
 }
 
 // ---------- Opening ----------
 
-export async function openMaps(): Promise<void> {
+/** Open a map by its path. With `create`, a map that doesn't exist yet is saved right away. */
+export async function openMap(path: string, create = false): Promise<void> {
+  leaveMap();
   $("maps").hidden = false;
-  document.body.classList.add("viewing");
-  $("maps-body").innerHTML = `<p class="muted center">Loading your maps…</p>`;
-  let files: { name: string; lastModified: string }[] = [];
-  try {
-    files = (await drive.listFolder(MAPS_FOLDER)).filter((f) => f.name.endsWith(".canvas"));
-  } catch {
-    /* offline: only "new" */
-  }
-  files.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
-  $("maps-title").textContent = "Mind maps";
+  app.openMapPath = path;
+  app.navChanged();
+  const file = mapFile(path);
+  $("maps-title").textContent = file.name;
   $("maps-tools").hidden = true;
-  $("maps-body").innerHTML = `
-    <div class="map-list">
-      <form id="map-new" class="row"><input id="map-new-name" placeholder="New map name, e.g. Time series LLMs" required /><button>Create</button></form>
-      <ul>${files
-        .map((f) => `<li><button class="hit" data-map="${esc(f.name.replace(/\.canvas$/, ""))}"><span class="title">${esc(f.name.replace(/\.canvas$/, ""))}</span>
-          <span class="meta">changed ${new Date(f.lastModified).toLocaleString()}</span></button></li>`)
-        .join("")}</ul>
-      ${files.length ? "" : `<p class="muted">No maps yet. Maps are saved in ${MAPS_FOLDER}/ and open in Obsidian too.</p>`}
-    </div>`;
-  $("maps-body").querySelectorAll<HTMLButtonElement>("[data-map]").forEach((b) => (b.onclick = () => void openMap(b.dataset.map!)));
-  ($("map-new") as HTMLFormElement).onsubmit = (e) => {
-    e.preventDefault();
-    const n = ($("map-new-name") as HTMLInputElement).value.trim().replace(/[\\/:*?"<>|]+/g, " ");
-    if (n) void openMap(n);
-  };
-}
-
-export async function openMap(n: string): Promise<void> {
-  $("maps").hidden = false;
-  document.body.classList.add("viewing");
-  $("maps-title").textContent = n;
-  $("maps-tools").hidden = false;
   $("maps-body").innerHTML = `<p class="muted center">Opening…</p>`;
-  await loadMap(n);
+  let loaded: OpenMap;
+  try {
+    loaded = await loadMap(path);
+  } catch (err) {
+    if (app.openMapPath === path) $("maps-body").innerHTML = `<p class="muted center">Could not open this map: ${esc((err as Error).message)}</p>`;
+    return;
+  }
+  if (app.openMapPath !== path) return;
+  map = loaded;
+  canvas = loaded.canvas;
+  $("maps-tools").hidden = false;
   $("maps-body").innerHTML = `
     <div id="map-conflict" class="warn floating" hidden></div>
     <div id="map-stage" tabindex="0">
       <svg id="map-edges"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" fill="#7B8E9D"/></marker></defs><g id="map-edge-g"></g></svg>
+        <path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker></defs><g id="map-edge-g"></g></svg>
       <div id="map-world"></div>
     </div>
     <div id="map-search" class="card floating" hidden>
       <input id="map-search-q" placeholder="Find a paper to add…" />
       <ul class="hits" id="map-search-hits"></ul>
     </div>`;
+  fillProjects(file.folder);
+  select(null);
   fitView();
   render();
-  setState(eTag ? "Saved" : "New map");
   bindStage();
+  setState(map.eTag ? "Saved" : "New map");
+  if (create && !map.eTag) map.dirty = true;
+  if (map.dirty) {
+    await saveMap();
+    await app.mapsChanged();
+  }
 }
 
-function closeMaps() {
-  if (name) void saveMap();
-  name = "";
+/** Save the open map and let go of it. */
+function leaveMap() {
+  editing?.finish();
+  void saveMap();
+  map = null;
+  canvas = { nodes: [], edges: [] };
+  selected = null;
+}
+
+function closeMap() {
+  leaveMap();
   $("maps").hidden = true;
-  document.body.classList.remove("viewing");
+  app.openMapPath = null;
+  app.navChanged();
+}
+app.closeMap = closeMap;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void saveMap();
+});
+
+$("maps-close").onclick = closeMap;
+
+function fillProjects(folder: string) {
+  const el = $("map-project") as HTMLSelectElement;
+  const projects = lib().projects().map((p) => p.name);
+  const current = projects.find((p) => sameFolder(folder, p));
+  el.innerHTML =
+    `<option value="">No project</option>` +
+    projects.map((p) => `<option ${p === current ? "selected" : ""}>${esc(p)}</option>`).join("") +
+    (folder && !current ? `<option value="${esc(folder)}" selected>${esc(folder)}</option>` : "");
 }
 
-$("maps-close").onclick = closeMaps;
-$("maps-back").onclick = () => {
-  if (name) void saveMap();
-  name = "";
-  void openMaps();
+/** Move the map to another project's folder. */
+$("map-project").onchange = async () => {
+  const m = map;
+  if (!m) return;
+  const from = mapFile(m.path);
+  const to = mapPath(($("map-project") as HTMLSelectElement).value || null, from.name);
+  try {
+    editing?.finish();
+    await saveMap();
+    const item = await drive.getItem(m.path);
+    await drive.moveItem(item.id, to.replace(/\/[^/]*$/, ""), `${from.name}.canvas`);
+    if (map === m) app.openMapPath = to;
+    const moved = await drive.getItem(to);
+    m.path = to;
+    m.eTag = moved.eTag;
+    setState("Saved");
+    await app.mapsChanged();
+  } catch (err) {
+    fillProjects(from.folder);
+    if (map === m) app.openMapPath = m.path;
+    setState(`Not moved: ${(err as Error).message.includes("(409)") ? "that project already has a map with this name" : (err as Error).message}`);
+  }
 };
 
 // ---------- Rendering ----------
@@ -210,10 +289,17 @@ function fitView() {
   view = { k, x: w / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k };
 }
 
-function paperFor(file?: string): Article | undefined {
-  const key = file?.match(/([^/]+)\.md$/)?.[1];
-  if (!key) return undefined;
-  return lib().search({ text: key, limit: 20 }).find((a) => a.citekey === key);
+const paperFor = (file?: string): Article | undefined => (file?.endsWith(".md") ? citedPaper(file) : undefined);
+
+/** Rendered Markdown by source text, because cards are drawn again on every move. */
+const rendered = new Map<string, string>();
+function markdown(text: string): string {
+  let html = rendered.get(text);
+  if (html === undefined) {
+    if (rendered.size > 500) rendered.clear();
+    rendered.set(text, (html = renderMarkdown(text)));
+  }
+  return html;
 }
 
 function nodeHtml(n: CNode): string {
@@ -222,9 +308,9 @@ function nodeHtml(n: CNode): string {
   const style = `left:${n.x}px;top:${n.y}px;width:${n.width}px;height:${n.height}px;${color ? `--node:${color};` : ""}`;
   let inner = "";
   if (n.type === "group") {
-    inner = `<div class="group-label">${esc(n.label ?? "Group")}</div>`;
+    inner = `<div class="group-label">${esc(n.label || "Group")}</div>`;
   } else if (n.type === "text") {
-    inner = `<div class="text">${esc(n.text ?? "").replace(/\n/g, "<br>")}</div>`;
+    inner = `<div class="text markdown">${markdown(n.text ?? "")}</div>`;
   } else if (n.type === "file") {
     const a = paperFor(n.file);
     inner = a
@@ -267,12 +353,17 @@ function curve([x1, y1]: [number, number], s1: Side, [x2, y2]: [number, number],
   return `M${x1},${y1} C${x1 + a},${y1 + b} ${x2 + c},${y2 + e} ${x2},${y2}`;
 }
 
+/** Apply panning and zooming, without drawing the cards again. */
+function applyView() {
+  $("map-world").style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  $("map-edge-g").setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+}
+
 function render() {
   const world = document.getElementById("map-world");
-  if (!world) return;
-  const t = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
-  world.style.transform = t;
-  $("map-edge-g").setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+  // Drawing again would remove the editor; finishing the edit draws.
+  if (!world || editing) return;
+  applyView();
   // Groups first so they sit behind the cards.
   world.innerHTML = [...canvas.nodes].sort((a, b) => Number(b.type === "group") - Number(a.type === "group")).map(nodeHtml).join("");
   const byId = new Map(canvas.nodes.map((n) => [n.id, n]));
@@ -324,9 +415,15 @@ function bindStage() {
     | { kind: "pinch"; d: number; k: number; cx: number; cy: number; vx: number; vy: number }
     | null = null;
   let moved = false;
+  /** What was pressed: the elements themselves are replaced when the map is drawn again. */
+  let pressed: { node?: string; cite?: string; href?: string } = {};
   let lastTap = { t: 0, x: 0, y: 0 };
 
   stage.onpointerdown = (e) => {
+    if (e.button > 0) return;
+    if ((e.target as Element).closest(".node-edit")) return;
+    editing?.finish();
+    stage.focus({ preventScroll: true });
     stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
@@ -338,6 +435,7 @@ function bindStage() {
     const t = e.target as HTMLElement;
     const nodeEl = t.closest<HTMLElement>(".node");
     const edgeEl = (t as Element).closest?.("[data-edge]") as SVGGElement | null;
+    pressed = { node: nodeEl?.dataset.id, cite: clickedCite(t), href: t.closest<HTMLAnchorElement>("a[target=_blank]")?.href };
     if (t.classList.contains("handle") && nodeEl) {
       const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
       line.setAttribute("class", "drawing");
@@ -370,11 +468,12 @@ function bindStage() {
     if (!action) return;
     const dx = e.clientX - ("sx" in action ? action.sx : 0);
     const dy = e.clientY - ("sy" in action ? action.sy : 0);
-    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    if (Math.abs(dx) + Math.abs(dy) > (e.pointerType === "mouse" ? 3 : 8)) moved = true;
+    if (!moved && action.kind === "move") return;
     if (action.kind === "pan") {
       view.x = action.vx + dx;
       view.y = action.vy + dy;
-      render();
+      applyView();
     } else if (action.kind === "pinch" && pointers.size === 2) {
       const [p1, p2] = [...pointers.values()];
       const k = Math.min(3, Math.max(0.15, action.k * (Math.hypot(p1.x - p2.x, p1.y - p2.y) / action.d)));
@@ -382,7 +481,8 @@ function bindStage() {
       const cx = action.cx - r.left;
       const cy = action.cy - r.top;
       view = { k, x: cx - ((cx - action.vx) * k) / action.k, y: cy - ((cy - action.vy) * k) / action.k };
-      render();
+      moved = true;
+      applyView();
     } else if (action.kind === "move") {
       for (const id of action.ids) {
         const n = canvas.nodes.find((x) => x.id === id)!;
@@ -422,38 +522,48 @@ function bindStage() {
       return;
     }
     if ((a?.kind === "move" || a?.kind === "resize") && moved) scheduleSave();
-    // Double tap / double click.
-    if (!moved && e.pointerType !== "mouse") {
-      const now = Date.now();
-      if (now - lastTap.t < 350 && Math.abs(e.clientX - lastTap.x) < 20 && Math.abs(e.clientY - lastTap.y) < 20) {
-        onDouble(e.clientX, e.clientY);
-        lastTap.t = 0;
-      } else lastTap = { t: now, x: e.clientX, y: e.clientY };
-    }
+    if (moved || pointers.size || e.type === "pointercancel") return;
+    const now = Date.now();
+    const twice = now - lastTap.t < 400 && Math.abs(e.clientX - lastTap.x) < 20 && Math.abs(e.clientY - lastTap.y) < 20;
+    lastTap = twice ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+    if (twice) return onDouble(e.clientX, e.clientY);
+    if (pressed.cite) return void openCited(pressed.cite);
+    if (pressed.href) return void window.open(pressed.href, "_blank", "noopener");
+    const n = canvas.nodes.find((x) => x.id === pressed.node);
+    const paper = n?.type === "file" && a?.kind === "move" ? paperFor(n.file) : undefined;
+    if (paper) void openNotePopup(paper);
+  };
+  stage.onpointercancel = stage.onpointerup;
+  // Links are followed above, so that dragging a card by its link doesn't open it.
+  stage.onclick = (e) => {
+    if ((e.target as Element).closest("a")) e.preventDefault();
   };
 
-  stage.ondblclick = (e) => onDouble(e.clientX, e.clientY);
-
-  stage.onwheel = (e) => {
-    e.preventDefault();
+  const zoomAt = (factor: number, x: number, y: number) => {
     const r = stage.getBoundingClientRect();
-    const cx = e.clientX - r.left;
-    const cy = e.clientY - r.top;
-    if (e.ctrlKey || e.metaKey) {
-      // Pinch on a trackpad, or Ctrl + wheel: zoom around the pointer.
-      const k = Math.min(3, Math.max(0.15, view.k * Math.exp(-e.deltaY / 200)));
-      view = { k, x: cx - ((cx - view.x) * k) / view.k, y: cy - ((cy - view.y) * k) / view.k };
-    } else {
-      view.x -= e.deltaX;
-      view.y -= e.deltaY;
-    }
-    render();
+    const [cx, cy] = [x - r.left, y - r.top];
+    const k = Math.min(3, Math.max(0.15, view.k * factor));
+    view = { k, x: cx - ((cx - view.x) * k) / view.k, y: cy - ((cy - view.y) * k) / view.k };
+    applyView();
+  };
+  // Touch pinches are handled with the pointer events above.
+  bindZoom(stage, zoomAt, { touch: false });
+  stage.onwheel = (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    view.x -= e.deltaX;
+    view.y -= e.deltaY;
+    applyView();
   };
 
   stage.onkeydown = (e) => {
-    if ((e.key === "Delete" || e.key === "Backspace") && selected && !(e.target as HTMLElement).closest("textarea,input")) {
+    if (!selected || (e.target as HTMLElement).closest(".node-edit")) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       removeSelected();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      editSelected();
     }
   };
 }
@@ -465,11 +575,15 @@ function inside(g: CNode): CNode[] {
 function select(s: typeof selected) {
   selected = s;
   render();
+  const n = s?.kind === "node" ? canvas.nodes.find((x) => x.id === s.id) : undefined;
+  $("map-edit").hidden = !s || n?.type === "link" || (n?.type === "file" && !paperFor(n.file));
+  $("map-edit").textContent = n?.type === "file" ? "Open note" : "Edit";
   $("map-delete").hidden = !s;
   $("map-color").hidden = !s;
 }
 
 function removeSelected() {
+  if (editing) editing.finish();
   if (!selected) return;
   if (selected.kind === "node") {
     const id = selected.id;
@@ -483,41 +597,82 @@ function removeSelected() {
   scheduleSave();
 }
 
-/** Double click: on a card, edit it or open the paper; on an edge, label it; elsewhere, add a text card. */
+/** Edit the selected card, group or link; for a paper, open its note. */
+function editSelected() {
+  if (selected?.kind === "edge") return editEdge(selected.id);
+  const n = canvas.nodes.find((x) => x.id === selected?.id);
+  const paper = n?.type === "file" ? paperFor(n.file) : undefined;
+  if (paper) void openNotePopup(paper);
+  else if (n?.type === "text" || n?.type === "group") editNode(n);
+}
+
+/** Double click: edit what is there, or add a text card on the background. */
 function onDouble(clientX: number, clientY: number) {
-  const [x, y] = toWorld(clientX, clientY);
-  const n = nodeAt(x, y);
-  if (n?.type === "file") {
-    const a = paperFor(n.file);
-    if (a) void import("./reader").then((r) => r.openPaper(a));
-    return;
-  }
-  if (n) return editNode(n);
-  const edgeId = selected?.kind === "edge" ? selected.id : null;
-  if (edgeId) return editEdge(edgeId);
+  // The first click already selected the card, group or link.
+  if (selected) return editSelected();
+  addText(...toWorld(clientX, clientY));
+}
+
+function addText(x: number, y: number) {
   const node: CNode = { id: uid(), type: "text", x: Math.round(x - 130), y: Math.round(y - 40), width: 260, height: 80, text: "" };
   canvas.nodes.push(node);
-  scheduleSave();
-  render();
+  select({ kind: "node", id: node.id });
   editNode(node);
 }
 
+const nodeEl = (n: CNode) => $("map-world").querySelector<HTMLElement>(`[data-id="${CSS.escape(n.id)}"]`);
+
 function editNode(n: CNode) {
-  const el = $("map-world").querySelector<HTMLElement>(`[data-id="${CSS.escape(n.id)}"]`);
+  editing?.finish();
+  const el = nodeEl(n);
   if (!el) return;
   const field = n.type === "group" ? "label" : "text";
-  const ta = document.createElement("textarea");
-  ta.className = "node-edit";
-  ta.value = (n as any)[field] ?? "";
-  el.appendChild(ta);
-  ta.focus();
-  ta.onpointerdown = (e) => e.stopPropagation();
-  ta.onblur = () => {
-    (n as any)[field] = ta.value;
-    if (n.type === "text" && !ta.value.trim()) canvas.nodes = canvas.nodes.filter((x) => x !== n);
-    scheduleSave();
+  const box = document.createElement("div");
+  box.className = `node-edit edit-${field}`;
+  el.appendChild(box);
+  const editor = createEditor(box, {
+    text: n[field] ?? "",
+    placeholder: n.type === "group" ? "Group name" : "Markdown. Type @ to cite a paper.",
+    onCite: (key) => void openCited(key),
+    onDone: () => {
+      editing?.finish();
+      $("map-stage").focus({ preventScroll: true });
+    },
+    popupParent: $("maps"),
+  });
+  const finish = () => {
+    if (editing?.editor !== editor) return;
+    editing = null;
+    const text = textOf(editor);
+    editor.destroy();
+    if (n.type === "text" && !text.trim()) {
+      canvas.nodes = canvas.nodes.filter((x) => x !== n);
+      canvas.edges = canvas.edges.filter((x) => x.fromNode !== n.id && x.toNode !== n.id);
+      select(null);
+      scheduleSave();
+      return;
+    }
+    if (text !== (n[field] ?? "")) {
+      n[field] = text;
+      scheduleSave();
+    }
     render();
+    // Make room for the whole text.
+    const body = nodeEl(n)?.querySelector<HTMLElement>(".text");
+    if (body && body.scrollHeight > body.clientHeight) {
+      n.height += body.scrollHeight - body.clientHeight;
+      render();
+    }
   };
+  editing = { node: n, editor, finish };
+  editor.contentDOM.addEventListener("blur", () => {
+    // Not when only the browser window lost focus, or the suggestion list was tapped.
+    window.setTimeout(() => {
+      if (editing?.editor === editor && document.hasFocus() && !editor.hasFocus) finish();
+    }, 150);
+  });
+  editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+  editor.focus();
 }
 
 function editEdge(id: string) {
@@ -537,7 +692,7 @@ function centre(): [number, number] {
   return [(stage.clientWidth / 2 - view.x) / view.k, (stage.clientHeight / 2 - view.y) / view.k];
 }
 
-export function addPaper(a: Article) {
+function addPaper(a: Article) {
   const [x, y] = centre();
   const jitter = () => Math.round((Math.random() - 0.5) * 120);
   canvas.nodes.push({ id: uid(), type: "file", file: notePath(a.citekey), x: Math.round(x - 150) + jitter(), y: Math.round(y - 50) + jitter(), width: 300, height: 100 });
@@ -568,23 +723,23 @@ $("map-add-paper").onclick = () => {
   };
 };
 
-$("map-add-text").onclick = () => {
-  const [x, y] = centre();
-  const node: CNode = { id: uid(), type: "text", x: Math.round(x - 130), y: Math.round(y - 40), width: 260, height: 80, text: "" };
-  canvas.nodes.push(node);
-  render();
-  editNode(node);
-};
+$("map-add-text").onclick = () => addText(...centre());
 
 $("map-add-group").onclick = () => {
   const [x, y] = centre();
-  canvas.nodes.push({ id: uid(), type: "group", label: "Group", x: Math.round(x - 300), y: Math.round(y - 200), width: 600, height: 400 });
+  const node: CNode = { id: uid(), type: "group", label: "", x: Math.round(x - 300), y: Math.round(y - 200), width: 600, height: 400 };
+  canvas.nodes.push(node);
   scheduleSave();
-  render();
+  select({ kind: "node", id: node.id });
+  editNode(node);
 };
 
+$("map-edit").onclick = editSelected;
 $("map-delete").onclick = removeSelected;
-$("map-fit").onclick = () => (fitView(), render());
+$("map-fit").onclick = () => {
+  fitView();
+  applyView();
+};
 
 $("map-color").onchange = () => {
   const value = ($("map-color") as HTMLSelectElement).value;

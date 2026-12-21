@@ -12,20 +12,27 @@
     <title>Reference Library</title>
   </head>
   <body>
-    <header class="bar">
-      <h1>
-        <picture class="logo">
+    <nav id="nav" aria-label="Projects and maps">
+      <div class="nav-logo">
+        <picture>
           <source srcset="/logo-dark.svg" media="(prefers-color-scheme: dark)" />
           <img src="/logo-light.svg" alt="Reference Library" />
         </picture>
-        <img class="icon" src="/icon.svg" alt="Reference Library" />
-      </h1>
+      </div>
+      <div id="nav-tree"></div>
+      <div class="nav-foot">
+        <button id="tools-btn" hidden>Tools</button>
+        <button id="settings-btn">Settings</button>
+      </div>
+    </nav>
+    <div id="nav-backdrop"></div>
+
+    <header class="bar">
+      <button class="nav-toggle ghost" aria-label="Show or hide the sidebar">☰</button>
+      <h1><img class="icon" src="/icon.svg" alt="Reference Library" /></h1>
       <span id="sync" class="sync" hidden></span>
       <button id="save" hidden>Save<span class="wide"> now</span></button>
-      <button id="maps-btn" class="ghost" hidden>Maps</button>
       <button id="add-btn" hidden>+ Add<span class="wide"> paper</span></button>
-      <button id="tools-btn" class="ghost" hidden title="Tools">☰</button>
-      <button id="settings-btn" class="ghost" title="Settings">⚙</button>
     </header>
 
     <main>
@@ -64,16 +71,18 @@
       <p id="status" class="muted"></p>
 
       <section id="library" hidden>
-        <aside id="sidebar"></aside>
         <div class="content">
+          <h2 id="project-title"></h2>
+          <div id="project-maps" class="row wrap"></div>
           <div class="filters">
-            <button id="filters-btn" class="ghost">Filters</button>
             <input id="q" type="search" placeholder="Search title, author, venue, tag, citekey…" />
+            <button id="filters-btn" class="ghost">Filters</button>
           </div>
           <div id="active-filters" class="chips"></div>
           <p id="count" class="muted"></p>
           <ul id="results"></ul>
         </div>
+        <aside id="sidebar" aria-label="Filters"></aside>
       </section>
     </main>
 
@@ -81,8 +90,6 @@
       <div class="viewer-bar">
         <button id="viewer-close" class="ghost small">✕ Close</button>
         <span id="viewer-title"></span>
-        <button id="viewer-out" class="ghost small" title="Zoom out">−</button>
-        <button id="viewer-in" class="ghost small" title="Zoom in">+</button>
         <a id="viewer-external" target="_blank" rel="noopener">Open in OneDrive</a>
         <button id="viewer-note" class="small">Note</button>
       </div>
@@ -94,21 +101,23 @@
 
     <div id="maps" hidden>
       <div class="viewer-bar">
-        <button id="maps-back" class="ghost small">‹ Maps</button>
+        <button class="nav-toggle ghost small" aria-label="Show or hide the sidebar">☰</button>
         <span id="maps-title"></span>
         <span id="maps-tools" class="row" hidden>
           <button id="map-add-paper" class="small">+ Paper</button>
           <button id="map-add-text" class="ghost small">+ Card</button>
           <button id="map-add-group" class="ghost small">+ Group</button>
+          <button id="map-edit" class="small" hidden>Edit</button>
           <select id="map-color" class="small" hidden title="Colour">
             <option value="">Colour…</option><option value="1">Red</option><option value="2">Orange</option><option value="3">Yellow</option>
             <option value="4">Green</option><option value="5">Blue</option><option value="6">Purple</option>
           </select>
           <button id="map-delete" class="ghost small danger" hidden title="Delete">🗑</button>
+          <select id="map-project" class="small" title="Project this map belongs to"></select>
           <button id="map-fit" class="ghost small" title="Show everything">⤢</button>
           <span id="map-state" class="muted small"></span>
         </span>
-        <button id="maps-close" class="ghost small">✕</button>
+        <button id="maps-close" class="ghost small" aria-label="Close the map">✕</button>
       </div>
       <div id="maps-body"></div>
     </div>

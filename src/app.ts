@@ -10,6 +10,12 @@ export const app = {
   localLibrary: null as Library | null,
   /** Re-render the library list (set by main). */
   refresh: () => {},
+  /** The map being shown, if any (set by maps). */
+  openMapPath: null as string | null,
+  closeMap: () => {},
+  /** Draw the main sidebar again, and read the list of maps again (set by nav). */
+  navChanged: () => {},
+  mapsChanged: async (): Promise<void> => {},
 };
 
 /** The open database, with the app's changes applied. */

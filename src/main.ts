@@ -7,6 +7,7 @@ import { getAppFolder, getMe } from "./onedrive";
 import { attachPdf } from "./pdf";
 import { shortVenue } from "./venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
+import { closeDrawer, initNav, loadMaps } from "./views/nav";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
@@ -47,13 +48,22 @@ function fillSettings() {
   ($("pdfFolder") as HTMLInputElement).value = app.settings.pdfFolder;
 }
 
+/** The panels are part of the library page, so leave a map that covers it. */
+function showPage() {
+  app.closeMap();
+  closeDrawer();
+}
+
 $("settings-btn").onclick = () => {
+  showPage();
   fillSettings();
   togglePanel("settings");
 };
-$("tools-btn").onclick = () => togglePanel("tools");
+$("tools-btn").onclick = () => {
+  showPage();
+  togglePanel("tools");
+};
 $("add-btn").onclick = () => openAdd();
-$("maps-btn").onclick = () => void import("./maps").then((m) => m.openMaps());
 $("organise-btn").onclick = () => void openOrganise();
 $("import-btn").onclick = () => openImport();
 
@@ -164,6 +174,11 @@ function rerender(li: HTMLElement) {
   refreshFilters();
 }
 
+async function openNote(a: Article) {
+  const popup = await import("./notepopup");
+  await popup.openNotePopup(a);
+}
+
 /** Cards all have the same height; expanding one shows its full title, authors and tags. */
 function expand(li: HTMLElement, on: boolean) {
   li.classList.toggle("open", on);
@@ -223,10 +238,14 @@ $("results").addEventListener("click", async (e) => {
   const target = e.target as HTMLElement;
   const act = target.dataset.act;
   const li = target.closest<HTMLElement>("li[data-i]");
-  if (!act || !li) return;
+  if (!li) return;
   const a = rows[Number(li.dataset.i)];
+  // Anywhere on the card that isn't a control opens the note (but not when selecting text).
+  if (!act && online() && !target.closest("button, a, input, select, label, .editor") && !window.getSelection()?.toString()) void openNote(a);
+  if (!act) return;
   // The reader (pdf.js, notes) is loaded on first use to keep startup fast.
-  if (act === "open" || act === "note") void import("./reader").then((r) => r.openPaper(a));
+  if (act === "note") void openNote(a);
+  if (act === "open") void import("./reader").then((r) => r.openPaper(a));
   if (act === "expand") expand(li, !li.classList.contains("open"));
   if (act === "edit") openEditor(li, a);
   if (act === "save-edit") await saveEditor(li, a);
@@ -265,6 +284,7 @@ $("q").oninput = () => {
   window.clearTimeout(searchTimer);
   searchTimer = window.setTimeout(renderResults, 200);
 };
+initNav();
 initSidebar(renderResults);
 
 app.refresh = () => {
@@ -277,10 +297,10 @@ function showLibrary() {
   $("welcome").hidden = true;
   $("tools-btn").hidden = false;
   $("add-btn").hidden = false;
-  $("maps-btn").hidden = !online();
   $("organise-btn").hidden = !online();
-  setStatus(`${lib().total().toLocaleString()} references`);
+  setStatus("");
   app.refresh();
+  void loadMaps();
   if (online())
     void syncNotes()
       .then(() => app.refresh())
@@ -318,7 +338,7 @@ async function start() {
   if (!settings.clientId) {
     $("welcome").hidden = false;
     $("signin").hidden = true;
-    setStatus("Add the Microsoft app (client) ID in Settings (⚙) to connect to OneDrive.");
+    setStatus("Add the Microsoft app (client) ID in Settings to connect to OneDrive.");
     return;
   }
   try {

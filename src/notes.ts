@@ -119,20 +119,54 @@ export async function saveNote(note: Note, force = false): Promise<Note> {
   }
 }
 
+/** Keep a version that lost against a newer one in its own file, when nobody is there to choose. */
+export async function saveCopy(note: Note): Promise<void> {
+  const when = new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
+  await drive.upload(note.path.replace(/\.md$/, ` (copy ${when}).md`), new TextEncoder().encode(note.text));
+}
+
 /** The part of the note written by hand, i.e. everything before "## Annotations". */
 export function body(text: string): string {
   const i = text.search(/^## Annotations\s*$/m);
   return i < 0 ? text : text.slice(0, i).replace(/\s+$/, "\n");
 }
 
-/** Rewrite the "## Annotations" section from the highlights (Obsidian ==highlight== syntax). */
-export function withAnnotations(text: string, highlights: Highlight[]): string {
+/** Rewrite the "## Annotations" section from the highlights (Obsidian ==highlight== syntax), keeping `rest` after them. */
+export function withAnnotations(text: string, highlights: Highlight[], rest = ""): string {
   const head = body(text).replace(/\s+$/, "");
-  if (!highlights.length) return head + "\n";
+  if (!highlights.length && !rest) return head + "\n";
   const lines = highlights.map((h) => {
     const quote = h.text.replace(/\s+/g, " ").trim();
     const comment = h.comment.trim() ? `\n    ${h.comment.trim().replace(/\n/g, "\n    ")}` : "";
     return `- ==${quote}== (p. ${h.page})${comment}`;
   });
+  if (rest) lines.push(lines.length ? `\n${rest}` : rest);
   return `${head}\n\n${ANNOTATIONS}\n\n${lines.join("\n")}\n`;
+}
+
+export interface NoteAnnotation {
+  text: string;
+  page: number;
+  comment: string;
+}
+
+/**
+ * Read the "## Annotations" section back. `rest` is whatever is not in the format
+ * written by withAnnotations(), e.g. added by hand, so that it can be kept.
+ */
+export function parseAnnotations(text: string): { items: NoteAnnotation[]; rest: string } {
+  const i = text.search(/^## Annotations\s*$/m);
+  const items: NoteAnnotation[] = [];
+  const rest: string[] = [];
+  let current: NoteAnnotation | null = null;
+  for (const line of i < 0 ? [] : text.slice(i).split("\n").slice(1)) {
+    const m = /^- ==(.*)== \(p\. (\d+)\)$/.exec(line);
+    if (m) items.push((current = { text: m[1], page: Number(m[2]), comment: "" }));
+    else if (current && line.startsWith("    ")) current.comment += (current.comment ? "\n" : "") + line.slice(4);
+    else {
+      if (line.trim()) current = null;
+      rest.push(line);
+    }
+  }
+  return { items, rest: rest.join("\n").trim() };
 }

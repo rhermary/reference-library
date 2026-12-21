@@ -9,6 +9,7 @@ import { get, set, del } from "idb-keyval";
 import { $ } from "./app";
 import * as drive from "./onedrive";
 import "./textlayer.css";
+import { bindZoom } from "./zoom";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -18,6 +19,10 @@ const CACHE_MAX = 40;
 let doc: pdfjs.PDFDocumentProxy | null = null;
 let task: pdfjs.PDFDocumentLoadingTask | null = null;
 let zoom = 1; // relative to "fit width"
+let scale = 1; // CSS pixels per PDF point
+let redrawTimer: number | undefined;
+/** iOS shows nothing for a canvas bigger than this. */
+const MAX_CANVAS_PIXELS = 16_000_000;
 let observer: IntersectionObserver | null = null;
 
 /** Called after each page is drawn, so highlights can be painted on it. */
@@ -48,7 +53,6 @@ async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: str
 
 export function showViewer(title: string): void {
   $("viewer").hidden = false;
-  document.body.classList.add("viewing");
   $("viewer-title").textContent = title;
 }
 
@@ -68,7 +72,6 @@ export async function openViewer(path: string, title: string): Promise<void> {
 /** Display PDF bytes (also used directly by tests). */
 export async function showPdf(bytes: Uint8Array, webUrl = ""): Promise<void> {
   $("viewer").hidden = false;
-  document.body.classList.add("viewing");
   ($("viewer-external") as HTMLAnchorElement).href = webUrl;
   ($("viewer-external") as HTMLAnchorElement).hidden = !webUrl;
   // pdf.js takes ownership of the buffer it is given, so pass a copy (the cache keeps the original).
@@ -80,12 +83,12 @@ export async function showPdf(bytes: Uint8Array, webUrl = ""): Promise<void> {
 
 export function closeViewer(): void {
   observer?.disconnect();
+  window.clearTimeout(redrawTimer);
   void task?.destroy();
   task = null;
   doc = null;
   $("viewer-pages").innerHTML = "";
   $("viewer").hidden = true;
-  document.body.classList.remove("viewing");
   hooks.closed();
 }
 
@@ -94,10 +97,8 @@ async function layout() {
   if (!doc) return;
   observer?.disconnect();
   const pages = $("viewer-pages");
-  const width = Math.min(pages.clientWidth - 16, 1100);
   const first = await doc.getPage(1);
   const base = first.getViewport({ scale: 1 });
-  const scale = (width / base.width) * zoom;
 
   pages.innerHTML = "";
   observer = new IntersectionObserver(
@@ -106,7 +107,10 @@ async function layout() {
         const div = e.target as HTMLElement;
         if (e.isIntersecting && !div.dataset.drawn) {
           div.dataset.drawn = "1";
-          void drawPage(div, Number(div.dataset.page), scale);
+          void drawPage(div, Number(div.dataset.page));
+        } else if (!e.isIntersecting && !div.dataset.drawn) {
+          // Drawn at an older zoom and out of sight: free its memory.
+          div.querySelector("canvas")?.remove();
         }
       }
     },
@@ -116,41 +120,65 @@ async function layout() {
     const div = document.createElement("div");
     div.className = "page";
     div.dataset.page = String(n);
-    div.style.width = `${base.width * scale}px`;
-    div.style.height = `${base.height * scale}px`;
+    // Until a page is drawn, assume it has the size of the first one.
+    div.dataset.w = String(base.width);
+    div.dataset.h = String(base.height);
     const marks = document.createElement("div");
     marks.className = "marks";
     div.appendChild(marks);
     pages.appendChild(div);
-    observer.observe(div);
   }
+  resize();
+  for (const div of pages.children) observer.observe(div);
 }
 
-async function drawPage(div: HTMLElement, n: number, scale: number) {
+/** Set the size of one page. Its canvas, text and highlights follow. */
+function sizePage(div: HTMLElement) {
+  div.style.width = `${Number(div.dataset.w) * scale}px`;
+  div.style.height = `${Number(div.dataset.h) * scale}px`;
+  div.style.setProperty("--total-scale-factor", String(scale));
+}
+
+function resize() {
+  const pages = $("viewer-pages");
+  const divs = pages.querySelectorAll<HTMLElement>(".page");
+  if (!divs.length) return;
+  scale = (Math.min(pages.clientWidth - 16, 1100) / Number(divs[0].dataset.w)) * zoom;
+  divs.forEach(sizePage);
+}
+
+async function drawPage(div: HTMLElement, n: number) {
   if (!doc) return;
   const page = await doc.getPage(n);
-  const viewport = page.getViewport({ scale });
-  const ratio = window.devicePixelRatio || 1;
+  const drawnAt = scale;
+  const viewport = page.getViewport({ scale: drawnAt });
+  const ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)));
+  div.dataset.w = String(viewport.width / drawnAt);
+  div.dataset.h = String(viewport.height / drawnAt);
+  sizePage(div);
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.floor(viewport.width * ratio);
   canvas.height = Math.floor(viewport.height * ratio);
-  canvas.style.width = `${viewport.width}px`;
-  canvas.style.height = `${viewport.height}px`;
-  div.prepend(canvas);
   await page.render({
     canvas,
     viewport,
     transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
   }).promise;
+  // Zoomed again meanwhile: a newer drawing is on its way.
+  if (scale !== drawnAt) return;
+  div.querySelector("canvas")?.remove();
+  div.prepend(canvas);
 
-  const text = document.createElement("div");
-  text.className = "textLayer";
-  div.style.setProperty("--total-scale-factor", String(scale));
-  div.style.setProperty("--scale-round-x", "1px");
-  div.style.setProperty("--scale-round-y", "1px");
-  div.appendChild(text);
-  await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport }).render();
+  // The text layer scales with the page, so it is only built once and a selection survives zooming.
+  if (!div.querySelector(".textLayer")) {
+    const text = document.createElement("div");
+    text.className = "textLayer";
+    div.style.setProperty("--scale-round-x", "1px");
+    div.style.setProperty("--scale-round-y", "1px");
+    div.appendChild(text);
+    await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport }).render();
+  }
   hooks.pageDrawn(div, n);
 }
 
@@ -158,24 +186,47 @@ async function drawPage(div: HTMLElement, n: number, scale: number) {
 export function goTo(page: number, y = 0): void {
   const div = $("viewer-pages").querySelector<HTMLElement>(`.page[data-page="${page}"]`);
   if (!div) return;
-  $("viewer-pages").scrollTo({ top: div.offsetTop + y * div.offsetHeight - 60, behavior: "smooth" });
+  const pages = $("viewer-pages");
+  const top = pages.scrollTop + div.getBoundingClientRect().top - pages.getBoundingClientRect().top;
+  pages.scrollTo({ top: top + y * div.offsetHeight - 60, behavior: "smooth" });
 }
 
-function setZoom(factor: number) {
-  zoom = Math.min(4, Math.max(0.5, zoom * factor));
+/** Zoom, keeping the point of the page under (x, y) where it is on screen. */
+function zoomAt(factor: number, x: number, y: number) {
+  if (!doc) return;
   const pages = $("viewer-pages");
-  const pos = pages.scrollTop / Math.max(1, pages.scrollHeight);
-  void layout().then(() => (pages.scrollTop = pos * pages.scrollHeight));
+  const divs = [...pages.querySelectorAll<HTMLElement>(".page")];
+  const anchor = divs.find((d) => d.getBoundingClientRect().bottom >= y) ?? divs[divs.length - 1];
+  if (!anchor) return;
+  const before = anchor.getBoundingClientRect();
+  zoom = Math.min(5, Math.max(0.4, zoom * factor));
+  resize();
+  const after = anchor.getBoundingClientRect();
+  pages.scrollLeft += after.left + ((x - before.left) / before.width) * after.width - x;
+  pages.scrollTop += after.top + ((y - before.top) / before.height) * after.height - y;
+  // The pages are stretched while zooming, then drawn again sharply.
+  window.clearTimeout(redrawTimer);
+  redrawTimer = window.setTimeout(redraw, 200);
+}
+
+function redraw() {
+  for (const div of $("viewer-pages").querySelectorAll<HTMLElement>(".page")) {
+    delete div.dataset.drawn;
+    // Observing again reports every page, so the ones in view are drawn.
+    observer?.unobserve(div);
+    observer?.observe(div);
+  }
 }
 
 /** Re-fit the pages, e.g. when the side panel opens or closes. */
 export function refit(): void {
-  if (doc) setZoom(1);
+  const r = $("viewer-pages").getBoundingClientRect();
+  zoomAt(1, r.left + r.width / 2, r.top + 60);
 }
 
+bindZoom($("viewer-pages"), zoomAt);
+window.addEventListener("resize", () => refit());
 $("viewer-close").onclick = closeViewer;
-$("viewer-in").onclick = () => setZoom(1.25);
-$("viewer-out").onclick = () => setZoom(0.8);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("viewer").hidden) closeViewer();
+  if (e.key === "Escape" && !e.defaultPrevented && !$("viewer").hidden && !document.querySelector("dialog[open]")) closeViewer();
 });
