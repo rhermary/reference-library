@@ -1,4 +1,11 @@
 // The reference database (SQLite) running in the browser with sql.js (WebAssembly).
+//
+// The `articles`, `filenames` and `interest` tables are shared with the Python
+// crawler, so their columns are left untouched. Everything the app adds lives
+// in its own tables:
+//   pdf_files        where each paper's PDF is in OneDrive
+//   projects         research projects / topics
+//   article_projects which papers belong to which projects (many-to-many)
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
@@ -21,6 +28,9 @@ export interface Article {
   pdf_link: string | null;
   tags: string | null;
   filename: string | null;
+  pdf_path: string | null;
+  /** Project names, joined with "\u001f". */
+  projects: string | null;
 }
 
 export interface Status {
@@ -29,17 +39,61 @@ export interface Status {
   count: number;
 }
 
+export interface Project {
+  id: number;
+  name: string;
+  count: number;
+}
+
+export interface NewArticle {
+  citekey: string;
+  title: string;
+  authors: string[];
+  venue: string;
+  year: number;
+  link: string;
+  pdf_link: string;
+  tags: string[];
+  read: number;
+}
+
 /**
  * A change made in the app. Changes are kept as a list so they can be
  * re-applied on top of a newer copy of the database if another device saved
- * in the meantime, instead of overwriting that device's work.
+ * in the meantime, instead of overwriting that device's work. Each one must be
+ * safe to apply twice.
  */
-export type Change = { kind: "status"; citekey: string; title: string; read: number };
+export type Change =
+  | { kind: "status"; citekey: string; title: string; read: number }
+  | { kind: "tags"; citekey: string; title: string; tags: string[] }
+  | { kind: "add"; article: NewArticle; date: string }
+  | { kind: "pdf"; citekey: string; title: string; path: string; date: string }
+  | { kind: "project"; name: string }
+  | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
 
 export interface SearchOptions {
   text?: string;
   read?: number | null;
+  project?: string | null;
   limit?: number;
+}
+
+export const SEP = "\u001f";
+
+/** Lowercase letters and digits only, to compare titles. */
+export function normTitle(title: string): string {
+  return title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+export function splitList(value: string | null | undefined): string[] {
+  return (value ?? "")
+    .split(/[,;]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export class Library {
@@ -54,7 +108,22 @@ export class Library {
       db.close();
       throw new Error("This file does not look like your reference database (no articles/interest tables).");
     }
-    return new Library(db);
+    const lib = new Library(db);
+    lib.ensureSchema();
+    return lib;
+  }
+
+  private ensureSchema(): void {
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS pdf_files(
+        citekey TEXT, title TEXT, path TEXT, added TEXT,
+        PRIMARY KEY(citekey, title));
+      CREATE TABLE IF NOT EXISTS projects(
+        id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+      CREATE TABLE IF NOT EXISTS article_projects(
+        citekey TEXT, title TEXT, project_id INTEGER REFERENCES projects(id),
+        PRIMARY KEY(citekey, title, project_id));
+    `);
   }
 
   private rows<T>(sql: string, params: SqlValue[] = []): T[] {
@@ -66,6 +135,10 @@ export class Library {
     return out;
   }
 
+  private value(sql: string, params: SqlValue[] = []): SqlValue | undefined {
+    return this.rows<Record<string, SqlValue>>(sql, params).map((r) => Object.values(r)[0])[0];
+  }
+
   statuses(): Status[] {
     return this.rows<Status>(
       `SELECT i.read AS read, i.meaning AS meaning, COUNT(a.citekey) AS count
@@ -74,11 +147,37 @@ export class Library {
     );
   }
 
-  total(): number {
-    return Number(this.db.exec("SELECT COUNT(*) FROM articles")[0].values[0][0]);
+  projects(): Project[] {
+    return this.rows<Project>(
+      `SELECT p.id, p.name, COUNT(ap.citekey) AS count
+         FROM projects p LEFT JOIN article_projects ap ON ap.project_id = p.id
+        GROUP BY p.id ORDER BY p.name COLLATE NOCASE`,
+    );
   }
 
-  search({ text = "", read = null, limit = 100 }: SearchOptions): Article[] {
+  allTags(): string[] {
+    const set = new Set<string>();
+    for (const r of this.rows<{ tags: string }>("SELECT DISTINCT tags FROM articles WHERE tags IS NOT NULL AND tags != ''")) {
+      for (const t of splitList(r.tags)) set.add(t);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }
+
+  total(): number {
+    return Number(this.value("SELECT COUNT(*) FROM articles"));
+  }
+
+  private static SELECT = `
+    SELECT a.citekey, a.title, a.authors, a.venue, a.year, a.read, a.link,
+           a.PDF_link AS pdf_link, a.tags, f.name AS filename, pf.path AS pdf_path,
+           (SELECT group_concat(p.name, char(31)) FROM article_projects ap
+              JOIN projects p ON p.id = ap.project_id
+             WHERE ap.citekey = a.citekey AND ap.title = a.title) AS projects
+      FROM articles a
+      LEFT JOIN filenames f ON f.citekey = a.citekey AND f.title = a.title
+      LEFT JOIN pdf_files pf ON pf.citekey = a.citekey AND pf.title = a.title`;
+
+  search({ text = "", read = null, project = null, limit = 100 }: SearchOptions): Article[] {
     const where: string[] = [];
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
@@ -90,12 +189,14 @@ export class Library {
       where.push("a.read = ?");
       params.push(read);
     }
+    if (project) {
+      where.push(`EXISTS (SELECT 1 FROM article_projects ap JOIN projects p ON p.id = ap.project_id
+                   WHERE ap.citekey = a.citekey AND ap.title = a.title AND p.name = ?)`);
+      params.push(project);
+    }
     params.push(limit);
     return this.rows<Article>(
-      `SELECT a.citekey, a.title, a.authors, a.venue, a.year, a.read, a.link,
-              a.PDF_link AS pdf_link, a.tags, f.name AS filename
-         FROM articles a
-         LEFT JOIN filenames f ON f.citekey = a.citekey AND f.title = a.title
+      `${Library.SELECT}
         ${where.length ? "WHERE " + where.join(" AND ") : ""}
         ORDER BY a.year DESC, a.title
         LIMIT ?`,
@@ -103,13 +204,107 @@ export class Library {
     );
   }
 
+  get(citekey: string, title: string): Article | undefined {
+    return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? AND a.title = ?`, [citekey, title])[0];
+  }
+
+  hasCitekey(citekey: string): boolean {
+    return this.value("SELECT 1 FROM articles WHERE citekey = ? LIMIT 1", [citekey]) !== undefined;
+  }
+
+  /** Papers that are probably the same one: same citekey or same title. */
+  findDuplicates(citekey: string, title: string): Article[] {
+    const norm = normTitle(title);
+    const found = this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ?`, [citekey]);
+    // Compare normalised titles in JS: cheap enough for ~50k rows, done once per add.
+    for (const r of this.rows<{ citekey: string; title: string }>("SELECT citekey, title FROM articles")) {
+      if (normTitle(r.title) === norm && !found.some((f) => f.citekey === r.citekey && f.title === r.title)) {
+        const a = this.get(r.citekey, r.title);
+        if (a) found.push(a);
+      }
+    }
+    return found;
+  }
+
+  /** Every way a PDF filename might refer to an article: citekey or the crawler's file name. */
+  pdfNameIndex(): Map<string, Article> {
+    const index = new Map<string, Article>();
+    for (const a of this.rows<Article>(Library.SELECT)) {
+      index.set(a.citekey.toLowerCase(), a);
+      if (a.filename) index.set(a.filename.toLowerCase(), a);
+    }
+    return index;
+  }
+
   apply(change: Change): void {
-    if (change.kind === "status") {
-      this.db.run("UPDATE articles SET read = ? WHERE citekey = ? AND title = ?", [
-        change.read,
-        change.citekey,
-        change.title,
-      ]);
+    switch (change.kind) {
+      case "status":
+        this.db.run("UPDATE articles SET read = ? WHERE citekey = ? AND title = ?", [
+          change.read,
+          change.citekey,
+          change.title,
+        ]);
+        break;
+      case "tags":
+        this.db.run("UPDATE articles SET tags = ? WHERE citekey = ? AND title = ?", [
+          change.tags.length ? change.tags.join(", ") : null,
+          change.citekey,
+          change.title,
+        ]);
+        break;
+      case "add": {
+        const a = change.article;
+        this.db.run(
+          `INSERT OR IGNORE INTO articles
+             (citekey, read, title, authors, link, venue, year, PDF_link, tags, insertion_type, insertion_date)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'app', ?)`,
+          [
+            a.citekey,
+            a.read,
+            a.title,
+            a.authors.join(", "),
+            a.link || null,
+            a.venue || null,
+            a.year || null,
+            a.pdf_link || null,
+            a.tags.length ? a.tags.join(", ") : null,
+            change.date,
+          ],
+        );
+        this.db.run("INSERT OR IGNORE INTO filenames (citekey, title, name) VALUES (?, ?, ?)", [
+          a.citekey,
+          a.title,
+          a.citekey,
+        ]);
+        break;
+      }
+      case "pdf":
+        this.db.run("INSERT OR REPLACE INTO pdf_files (citekey, title, path, added) VALUES (?, ?, ?, ?)", [
+          change.citekey,
+          change.title,
+          change.path,
+          change.date,
+        ]);
+        break;
+      case "project":
+        this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.name]);
+        break;
+      case "assign":
+        this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.project]);
+        if (change.on) {
+          this.db.run(
+            `INSERT OR IGNORE INTO article_projects (citekey, title, project_id)
+             SELECT ?, ?, id FROM projects WHERE name = ?`,
+            [change.citekey, change.title, change.project],
+          );
+        } else {
+          this.db.run(
+            `DELETE FROM article_projects WHERE citekey = ? AND title = ?
+               AND project_id = (SELECT id FROM projects WHERE name = ?)`,
+            [change.citekey, change.title, change.project],
+          );
+        }
+        break;
     }
   }
 

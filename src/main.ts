@@ -1,20 +1,18 @@
 import "./style.css";
+import { $, app, commit, esc, lib, online, readFile, showPanel, togglePanel } from "./app";
 import { initAuth, signIn, signOut } from "./auth";
-import { Library, type Change, type Status } from "./db";
+import { Library, SEP, splitList, type Article } from "./db";
+import { toBibtex } from "./lookup";
 import { getAppFolder, getMe } from "./onedrive";
+import { attachPdf, openPdf } from "./pdf";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
+import { openAdd } from "./views/add";
+import { openImport } from "./views/importcsv";
+import { openOrganise } from "./views/organise";
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-
-let settings = loadSettings();
-let localLibrary: Library | null = null;
-let store: Store | null = null;
-let statuses: Status[] = [];
+app.settings = loadSettings();
 let signedIn = false;
-
-/** The open database. The store may swap it for a newer copy after a save conflict. */
-const current = (): Library | null => store?.library ?? localLibrary;
 
 function setStatus(msg: string) {
   $("status").textContent = msg;
@@ -24,50 +22,64 @@ function showSync(state: SyncState, detail?: string) {
   const el = $("sync");
   el.hidden = false;
   el.className = `sync ${state}`;
-  const n = store?.unsavedCount ?? 0;
+  const n = app.store?.unsavedCount ?? 0;
   el.textContent = {
-    saved: "Saved to OneDrive",
-    unsaved: `${n} unsaved change${n === 1 ? "" : "s"}`,
+    saved: "Saved",
+    unsaved: `${n} unsaved`,
     saving: "Saving…",
     error: `Save failed: ${detail ?? ""}`,
   }[state];
   $("save").hidden = state === "saved" || state === "saving";
 }
 
-// ---------- Settings ----------
+// ---------- Header, settings, tools ----------
 
 function fillSettings() {
-  ($("clientId") as HTMLInputElement).value = settings.clientId;
-  ($("dbPath") as HTMLInputElement).value = settings.dbPath;
-  ($("pdfFolder") as HTMLInputElement).value = settings.pdfFolder;
+  ($("clientId") as HTMLInputElement).value = app.settings.clientId;
+  ($("dbPath") as HTMLInputElement).value = app.settings.dbPath;
+  ($("pdfFolder") as HTMLInputElement).value = app.settings.pdfFolder;
 }
 
 $("settings-btn").onclick = () => {
   fillSettings();
-  $("settings").hidden = !$("settings").hidden;
+  togglePanel("settings");
 };
+$("tools-btn").onclick = () => togglePanel("tools");
+$("add-btn").onclick = () => openAdd();
+$("organise-btn").onclick = () => void openOrganise();
+$("import-btn").onclick = () => openImport();
 
 $("settings-save").onclick = () => {
-  settings = {
+  saveSettings({
     clientId: ($("clientId") as HTMLInputElement).value.trim(),
     dbPath: cleanPath(($("dbPath") as HTMLInputElement).value),
     pdfFolder: cleanPath(($("pdfFolder") as HTMLInputElement).value),
-  };
-  saveSettings(settings);
+  });
   location.reload();
 };
 
 $("signin").onclick = () => void signIn();
 $("signout").onclick = () => void signOut();
-$("save").onclick = () => void store?.save();
+$("save").onclick = () => void app.store?.save();
 
-// ---------- Library view ----------
+$("download").onclick = () => {
+  const blob = new Blob([lib().export() as Uint8Array<ArrayBuffer>], { type: "application/x-sqlite3" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "overview.sqlite";
+  a.click();
+};
+
+// ---------- Library list ----------
+
+let rows: Article[] = [];
 
 function statusOptions(selected: number | null, withAll: boolean): string {
   const all = withAll ? `<option value="">All statuses</option>` : "";
   return (
     all +
-    statuses
+    lib()
+      .statuses()
       .map((s) => {
         const label = withAll ? `${s.meaning} (${s.count})` : s.meaning;
         return `<option value="${s.read}" ${s.read === selected ? "selected" : ""}>${esc(label)}</option>`;
@@ -76,55 +88,150 @@ function statusOptions(selected: number | null, withAll: boolean): string {
   );
 }
 
-function esc(s: unknown): string {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function refreshFilters() {
+  const read = $("read-filter") as HTMLSelectElement;
+  const chosenRead = read.value;
+  read.innerHTML = statusOptions(chosenRead === "" ? null : Number(chosenRead), true);
+  read.value = chosenRead;
+
+  const project = $("project-filter") as HTMLSelectElement;
+  const chosenProject = project.value;
+  project.innerHTML =
+    `<option value="">All projects</option>` +
+    lib()
+      .projects()
+      .map((p) => `<option value="${esc(p.name)}">${esc(p.name)} (${p.count})</option>`)
+      .join("");
+  project.value = chosenProject;
+
+  $("tag-list").innerHTML = lib()
+    .allTags()
+    .map((t) => `<option value="${esc(t)}">`)
+    .join("");
+}
+
+function card(a: Article, i: number): string {
+  const projects = (a.projects ?? "").split(SEP).filter(Boolean);
+  const tags = splitList(a.tags);
+  return `
+    <li data-i="${i}">
+      <div class="title">${esc(a.title)}</div>
+      <div class="meta">${esc(a.authors)}${a.venue ? ` · ${esc(a.venue)}` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
+      ${
+        projects.length || tags.length
+          ? `<div class="chips">${projects.map((p) => `<span class="chip project">${esc(p)}</span>`).join("")}${tags
+              .map((t) => `<span class="chip">${esc(t)}</span>`)
+              .join("")}</div>`
+          : ""
+      }
+      <div class="actions">
+        <select data-act="status">${statusOptions(a.read, false)}</select>
+        ${
+          a.pdf_path
+            ? `<button class="small" data-act="open">Open my PDF</button>`
+            : online()
+              ? `<label class="small button ghost">Attach PDF<input type="file" accept="application/pdf" data-act="attach" hidden /></label>`
+              : ""
+        }
+        <button class="small ghost" data-act="edit">Tags & projects</button>
+        <button class="small ghost" data-act="bib">Copy BibTeX</button>
+        ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Paper page</a>` : ""}
+        ${a.pdf_link ? `<a href="${esc(a.pdf_link)}" target="_blank" rel="noopener">Online PDF</a>` : ""}
+      </div>
+      <div class="editor" hidden></div>
+    </li>`;
 }
 
 function renderResults() {
-  const library = current();
-  if (!library) return;
   const text = ($("q") as HTMLInputElement).value;
-  const filter = ($("read-filter") as HTMLSelectElement).value;
-  const rows = library.search({ text, read: filter === "" ? null : Number(filter), limit: 100 });
+  const read = ($("read-filter") as HTMLSelectElement).value;
+  const project = ($("project-filter") as HTMLSelectElement).value;
+  rows = lib().search({ text, read: read === "" ? null : Number(read), project: project || null, limit: 100 });
   $("count").textContent =
     rows.length === 100 ? "Showing the first 100 matches" : `${rows.length} match${rows.length === 1 ? "" : "es"}`;
-
-  const list = $("results");
-  list.innerHTML = rows
-    .map(
-      (a, i) => `
-      <li>
-        <div class="title">${esc(a.title)}</div>
-        <div class="meta">${esc(a.authors)}${a.venue ? ` · ${esc(a.venue)}` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code>${a.tags ? ` · ${esc(a.tags)}` : ""}</div>
-        <div class="actions">
-          <select data-i="${i}">${statusOptions(a.read, false)}</select>
-          ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Paper page</a>` : ""}
-          ${a.pdf_link ? `<a href="${esc(a.pdf_link)}" target="_blank" rel="noopener">Online PDF</a>` : ""}
-        </div>
-      </li>`,
-    )
-    .join("");
-
-  list.querySelectorAll<HTMLSelectElement>("select[data-i]").forEach((sel) => {
-    sel.onchange = async () => {
-      const a = rows[Number(sel.dataset.i)];
-      const change: Change = { kind: "status", citekey: a.citekey, title: a.title, read: Number(sel.value) };
-      if (store) await store.change(change);
-      else localLibrary?.apply(change);
-      refreshStatusFilter();
-    };
-  });
+  $("results").innerHTML = rows.map(card).join("");
 }
 
-function refreshStatusFilter() {
-  const library = current();
-  if (!library) return;
-  statuses = library.statuses();
-  const sel = $("read-filter") as HTMLSelectElement;
-  const chosen = sel.value;
-  sel.innerHTML = statusOptions(chosen === "" ? null : Number(chosen), true);
-  sel.value = chosen;
+/** Re-render one card in place after a change. */
+function rerender(li: HTMLElement) {
+  const i = Number(li.dataset.i);
+  const fresh = lib().get(rows[i].citekey, rows[i].title);
+  if (!fresh) return;
+  rows[i] = fresh;
+  li.outerHTML = card(fresh, i);
+  refreshFilters();
 }
+
+function openEditor(li: HTMLElement, a: Article) {
+  const box = li.querySelector<HTMLElement>(".editor")!;
+  if (!box.hidden) {
+    box.hidden = true;
+    return;
+  }
+  const mine = new Set((a.projects ?? "").split(SEP).filter(Boolean));
+  box.innerHTML = `
+    <label>Tags (comma-separated)<input data-f="tags" list="tag-list" value="${esc(splitList(a.tags).join(", "))}" /></label>
+    <div class="checks">${lib()
+      .projects()
+      .map((p) => `<label class="check"><input type="checkbox" data-p="${esc(p.name)}" ${mine.has(p.name) ? "checked" : ""}/> ${esc(p.name)}</label>`)
+      .join("")}</div>
+    <input data-f="newProject" placeholder="New project…" />
+    <div class="row"><button class="small" data-act="save-edit">Save</button></div>`;
+  box.hidden = false;
+}
+
+async function saveEditor(li: HTMLElement, a: Article) {
+  const box = li.querySelector<HTMLElement>(".editor")!;
+  const tags = splitList(box.querySelector<HTMLInputElement>("[data-f=tags]")!.value);
+  if (tags.join(", ") !== splitList(a.tags).join(", ")) await commit({ kind: "tags", citekey: a.citekey, title: a.title, tags });
+  const mine = new Set((a.projects ?? "").split(SEP).filter(Boolean));
+  for (const cb of box.querySelectorAll<HTMLInputElement>("input[data-p]")) {
+    const name = cb.dataset.p!;
+    if (cb.checked !== mine.has(name)) await commit({ kind: "assign", citekey: a.citekey, title: a.title, project: name, on: cb.checked });
+  }
+  const added = box.querySelector<HTMLInputElement>("[data-f=newProject]")!.value.trim();
+  if (added) await commit({ kind: "assign", citekey: a.citekey, title: a.title, project: added, on: true });
+  rerender(li);
+}
+
+// One delegated handler for every card.
+$("results").addEventListener("click", async (e) => {
+  const target = e.target as HTMLElement;
+  const act = target.dataset.act;
+  const li = target.closest<HTMLElement>("li[data-i]");
+  if (!act || !li) return;
+  const a = rows[Number(li.dataset.i)];
+  if (act === "open" && a.pdf_path) void openPdf(a.pdf_path);
+  if (act === "edit") openEditor(li, a);
+  if (act === "save-edit") await saveEditor(li, a);
+  if (act === "bib") {
+    await navigator.clipboard.writeText(
+      toBibtex({ ...a, authors: splitList(a.authors), venue: a.venue ?? "", year: a.year ?? "", link: a.link ?? "" }),
+    );
+    target.textContent = "Copied";
+  }
+});
+
+$("results").addEventListener("change", async (e) => {
+  const target = e.target as HTMLInputElement;
+  const li = target.closest<HTMLElement>("li[data-i]");
+  if (!li) return;
+  const a = rows[Number(li.dataset.i)];
+  if (target.dataset.act === "status") {
+    await commit({ kind: "status", citekey: a.citekey, title: a.title, read: Number(target.value) });
+    refreshFilters();
+  }
+  if (target.dataset.act === "attach" && target.files?.[0]) {
+    setStatus(`Uploading the PDF for ${a.citekey}…`);
+    try {
+      const path = await attachPdf(a, await readFile(target.files[0]));
+      setStatus(`Saved ${path}.`);
+      rerender(li);
+    } catch (err) {
+      setStatus(`Upload failed: ${(err as Error).message}`);
+    }
+  }
+});
 
 let searchTimer: number | undefined;
 $("q").oninput = () => {
@@ -132,24 +239,22 @@ $("q").oninput = () => {
   searchTimer = window.setTimeout(renderResults, 200);
 };
 $("read-filter").onchange = renderResults;
+$("project-filter").onchange = renderResults;
 
-function showLibrary(lib: Library) {
-  refreshStatusFilter();
+app.refresh = () => {
+  refreshFilters();
+  renderResults();
+};
+
+function showLibrary() {
   $("library").hidden = false;
   $("welcome").hidden = true;
-  setStatus(`${lib.total().toLocaleString()} references`);
-  renderResults();
+  $("tools-btn").hidden = false;
+  $("add-btn").hidden = false;
+  $("organise-btn").hidden = !online();
+  setStatus(`${lib().total().toLocaleString()} references`);
+  app.refresh();
 }
-
-$("download").onclick = () => {
-  const library = current();
-  if (!library) return;
-  const blob = new Blob([library.export() as Uint8Array<ArrayBuffer>], { type: "application/x-sqlite3" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "overview.sqlite";
-  a.click();
-};
 
 // Local-file mode: no OneDrive, useful for trying the app out.
 $("local-file").onchange = async (e) => {
@@ -157,28 +262,28 @@ $("local-file").onchange = async (e) => {
   if (!file) return;
   try {
     setStatus("Opening…");
-    localLibrary = await Library.open(new Uint8Array(await file.arrayBuffer()));
-    showLibrary(localLibrary);
-    $("download").hidden = false;
+    app.localLibrary = await Library.open(await readFile(file));
+    showLibrary();
   } catch (err) {
     setStatus((err as Error).message);
   }
 };
 
-// Warn before closing with an upload still to do (changes are kept locally anyway).
+// Upload pending changes when the app is hidden or closed (they are kept locally anyway).
 window.addEventListener("beforeunload", (e) => {
-  if (store?.unsavedCount) {
-    void store.save();
+  if (app.store?.unsavedCount) {
+    void app.store.save();
     e.preventDefault();
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden" && store?.unsavedCount) void store.save();
+  if (document.visibilityState === "hidden" && app.store?.unsavedCount) void app.store.save();
 });
 
 // ---------- Start ----------
 
 async function start() {
+  const { settings } = app;
   if (!settings.clientId) {
     $("welcome").hidden = false;
     $("signin").hidden = true;
@@ -186,8 +291,7 @@ async function start() {
     return;
   }
   try {
-    const account = await initAuth(settings.clientId);
-    signedIn = !!account;
+    signedIn = !!(await initAuth(settings.clientId));
   } catch (err) {
     setStatus(`Sign-in error: ${(err as Error).message}`);
   }
@@ -210,16 +314,16 @@ async function start() {
 
   if (!settings.dbPath) {
     fillSettings();
-    $("settings").hidden = false;
+    showPanel("settings");
     setStatus("Set the database path in Settings.");
     return;
   }
 
-  store = new Store(settings.dbPath);
-  store.onState = showSync;
+  app.store = new Store(settings.dbPath);
+  app.store.onState = showSync;
   try {
-    await store.open(setStatus);
-    showLibrary(store.library);
+    await app.store.open(setStatus);
+    showLibrary();
   } catch (err) {
     setStatus(`Could not open ${settings.dbPath}: ${(err as Error).message}`);
   }

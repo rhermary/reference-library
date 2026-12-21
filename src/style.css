@@ -46,3 +46,29 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
 .actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .actions select { width: auto; margin: 0; padding: .3rem .5rem; }
 .actions a { font-size: .85rem; color: var(--accent); }
+.row.wrap { flex-wrap: wrap; }
+.row .grow { flex: 1; }
+.row input { flex: 1; }
+h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
+button.small, label.small { padding: .3rem .6rem; font-size: .85rem; }
+label.button { display: inline-block; margin: 0; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.filters select { min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .5rem; }
+.chip { font-size: .75rem; padding: .1rem .5rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+.chip.project { background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: var(--accent); }
+.editor { margin-top: .6rem; padding-top: .6rem; border-top: 1px dashed var(--line); }
+.checks { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin: .4rem 0; }
+label.check { display: inline-flex; gap: .3rem; align-items: center; margin: .2rem .8rem .2rem 0; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: .6rem 0; }
+.hits { list-style: none; padding: 0; margin: .4rem 0; }
+.hits li { margin-bottom: .35rem; }
+button.hit { width: 100%; text-align: left; background: var(--bg); color: var(--text); border-color: var(--line); display: flex; flex-direction: column; gap: .15rem; }
+button.hit .meta { margin: 0; }
+.warn { background: color-mix(in srgb, #d97706 15%, transparent); border: 1px solid #d97706; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .9rem; }
+ul.plan { padding-left: 1.1rem; font-size: .85rem; max-height: 50vh; overflow: auto; }
+ul.plan li { margin-bottom: .5rem; }
+@media (max-width: 600px) {
+  .filters { flex-wrap: wrap; }
+  .filters input { flex-basis: 100%; }
+  .bar h1 { font-size: .95rem; }
+}

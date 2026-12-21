@@ -171,3 +171,85 @@ export async function upload(path: string, bytes: Uint8Array, ifMatch?: string):
   }
   throw new Error("Upload did not complete");
 }
+
+// ---------- Files and folders inside the app folder ----------
+
+export interface FileEntry {
+  id: string;
+  name: string;
+  /** Path relative to the app folder, e.g. "PDFs/CVPR-2024/Wu2024OpenVocabularyVA.pdf". */
+  path: string;
+  webUrl: string;
+}
+
+export async function getItemOrNull(path: string): Promise<DriveItem | null> {
+  try {
+    return await getItem(path);
+  } catch (err) {
+    if (String((err as Error).message).includes("(404)")) return null;
+    throw err;
+  }
+}
+
+/** Create a folder path (like mkdir -p). */
+export async function ensureFolder(path: string): Promise<void> {
+  let parent = "";
+  for (const name of path.split("/").filter(Boolean)) {
+    const here = parent ? `${parent}/${name}` : name;
+    if (!(await getItemOrNull(here))) {
+      const url = parent ? `${itemUrl(parent)}/children` : `${GRAPH}/me/drive/special/approot/children`;
+      try {
+        await graph(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }),
+        });
+      } catch (err) {
+        // Created meanwhile by another request: fine.
+        if (!String((err as Error).message).includes("(409)")) throw err;
+      }
+    }
+    parent = here;
+  }
+}
+
+/** Move and/or rename a file. Fails rather than overwrite an existing file. */
+export async function moveItem(id: string, folderPath: string, name: string): Promise<DriveItem> {
+  await ensureFolder(folderPath);
+  const folder = await getItem(folderPath);
+  const res = await graph(`${GRAPH}/me/drive/items/${id}?@microsoft.graph.conflictBehavior=fail`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parentReference: { id: folder.id }, name }),
+  });
+  return res.json();
+}
+
+/** Every PDF anywhere inside the app folder. */
+export async function listPdfs(onProgress?: (n: number) => void): Promise<FileEntry[]> {
+  const out: FileEntry[] = [];
+  const queue: { url: string; prefix: string }[] = [
+    { url: `${GRAPH}/me/drive/special/approot/children?$top=999&$select=id,name,folder,file,webUrl`, prefix: "" },
+  ];
+  while (queue.length) {
+    const { url, prefix } = queue.shift()!;
+    let next: string | undefined = url;
+    while (next) {
+      const page: { value: any[]; "@odata.nextLink"?: string } = await (await graph(next)).json();
+      for (const item of page.value) {
+        const path = prefix ? `${prefix}/${item.name}` : item.name;
+        if (item.folder) {
+          queue.push({
+            url: `${GRAPH}/me/drive/items/${item.id}/children?$top=999&$select=id,name,folder,file,webUrl`,
+            prefix: path,
+          });
+        } else if (/\.pdf$/i.test(item.name)) {
+          out.push({ id: item.id, name: item.name, path, webUrl: item.webUrl });
+          onProgress?.(out.length);
+        }
+      }
+      next = page["@odata.nextLink"];
+    }
+  }
+  return out;
+}
