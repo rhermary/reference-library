@@ -62,10 +62,75 @@ export async function getItem(path: string): Promise<DriveItem> {
   return (await graph(`${itemUrl(path)}?$select=${select}`)).json();
 }
 
+/**
+ * Download a file's bytes.
+ *
+ * Personal OneDrive no longer serves `/content` redirects to browsers reliably:
+ * the redirect target (my.microsoftpersonalcontent.com) answers 401 "Access
+ * token is empty" because the browser drops the Authorization header across
+ * origins. So we try several documented routes in turn and keep the first that
+ * works, remembering it for next time.
+ */
 export async function download(path: string): Promise<{ item: DriveItem; bytes: Uint8Array }> {
   const item = await getItem(path);
-  const res = await graph(`${GRAPH}/me/drive/items/${item.id}/content`);
-  return { item, bytes: new Uint8Array(await res.arrayBuffer()) };
+  const bytes = await downloadById(item.id);
+  return { item, bytes };
+}
+
+type Route = { name: string; run: (id: string) => Promise<Response> };
+
+const ROUTES: Route[] = [
+  { name: "contentStream", run: (id) => graph(`${GRAPH}/me/drive/items/${id}/contentStream`) },
+  {
+    name: "downloadUrl",
+    run: async (id) => fetchOk(await downloadUrl(id)),
+  },
+  {
+    name: "downloadUrl+tempauth",
+    run: async (id) => {
+      const url = await downloadUrl(id);
+      const tempauth = new URL(url).searchParams.get("tempauth");
+      if (!tempauth) throw new Error("no tempauth in download URL");
+      return fetchOk(url, { headers: { Authorization: `Bearer ${tempauth}` } });
+    },
+  },
+  {
+    name: "downloadUrl+token",
+    run: async (id) => fetchOk(await downloadUrl(id), { headers: { Authorization: `Bearer ${await getToken()}` } }),
+  },
+  { name: "content", run: (id) => graph(`${GRAPH}/me/drive/items/${id}/content`) },
+];
+
+const ROUTE_KEY = "reference-library:download-route";
+
+async function downloadUrl(id: string): Promise<string> {
+  const res = await graph(`${GRAPH}/me/drive/items/${id}?$select=id,@microsoft.graph.downloadUrl`);
+  const url = (await res.json())["@microsoft.graph.downloadUrl"];
+  if (!url) throw new Error("no download URL returned");
+  return url;
+}
+
+async function fetchOk(url: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(url, init);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res;
+}
+
+export async function downloadById(id: string): Promise<Uint8Array> {
+  const preferred = localStorage.getItem(ROUTE_KEY);
+  const routes = [...ROUTES].sort((a, b) => Number(b.name === preferred) - Number(a.name === preferred));
+  const failures: string[] = [];
+  for (const route of routes) {
+    try {
+      const res = await route.run(id);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      localStorage.setItem(ROUTE_KEY, route.name);
+      return bytes;
+    } catch (err) {
+      failures.push(`${route.name}: ${(err as Error).message}`);
+    }
+  }
+  throw new Error(`Download failed by every route. ${failures.join(" | ")}`);
 }
 
 /**
