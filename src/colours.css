@@ -11,13 +11,13 @@
   --accent: #0072B5;
   --on-accent: #FFFFFF;
   --accent-soft: #E4F3FC;
-  --card-to-read: #C5E6FC; --edge-to-read: #0072B5; /* To Read */
-  --card-read: #BFCEDC; --edge-read: #0E2F47; /* Read */
-  --card-diagonal: #E3F4FD; --edge-diagonal: #7CC3EA; /* In Diagonal */
-  --card-off-topic: #E3E7EB; --edge-off-topic: #9AA9B5; /* Not in the Topic */
-  --card-rejected: #FBE4E2; --edge-rejected: #D98880; /* No from the Title */
-  --card-reserve: #E3E4FC; --edge-reserve: #8D91DB; /* To Keep in Reserve */
-  --card-muted: #3A4D5C; --card-link: #00558A;
+  --card-to-read: #EBF6FE; --edge-to-read: #0194E2; /* To Read */
+  --card-read: #EEF2F6; --edge-read: #2B557A; /* Read */
+  --card-diagonal: #F3FAFE; --edge-diagonal: #8FD0F2; /* In Diagonal */
+  --card-off-topic: #F4F6F8; --edge-off-topic: #A9B6C0; /* Not in the Topic */
+  --card-rejected: #FEF4F3; --edge-rejected: #E5938B; /* No from the Title */
+  --card-reserve: #F4F4FE; --edge-reserve: #9A9DE6; /* To Keep in Reserve */
+  --card-muted: #4A5D6C; --card-link: #00629C;
   --pdf-official: #1F7A3A;
   --pdf-arxiv: #B3261E;
   --danger: #B3261E;
@@ -37,13 +37,13 @@
     --accent: #43C9ED;
     --on-accent: #07202C;
     --accent-soft: #16384E;
-    --card-to-read: #0E4E70; --edge-to-read: #43C9ED; /* To Read */
-    --card-read: #33495C; --edge-read: #CFE4F1; /* Read */
-    --card-diagonal: #17384D; --edge-diagonal: #3B80A6; /* In Diagonal */
-    --card-off-topic: #1D2830; --edge-off-topic: #566874; /* Not in the Topic */
-    --card-rejected: #3A2226; --edge-rejected: #A65A58; /* No from the Title */
-    --card-reserve: #2B2D57; --edge-reserve: #8589DA; /* To Keep in Reserve */
-    --card-muted: #C2D0DB; --card-link: #8FE0F7;
+    --card-to-read: #143044; --edge-to-read: #43C9ED; /* To Read */
+    --card-read: #1B2D3B; --edge-read: #B5CFE0; /* Read */
+    --card-diagonal: #15293A; --edge-diagonal: #2F7FAB; /* In Diagonal */
+    --card-off-topic: #17252F; --edge-off-topic: #566874; /* Not in the Topic */
+    --card-rejected: #27252D; --edge-rejected: #B5605D; /* No from the Title */
+    --card-reserve: #1E2740; --edge-reserve: #8589DA; /* To Keep in Reserve */
+    --card-muted: #A9BAC7; --card-link: #6AD5F2;
     --pdf-official: #6FD18D;
     --pdf-arxiv: #F2867F;
     --danger: #F2867F;

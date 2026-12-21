@@ -35,7 +35,7 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
 #results { list-style: none; padding: 0; margin: 0; }
 #results li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; margin-bottom: .5rem; }
 /* The reading status colours the whole card; "Not Read" (0) stays plain. */
-#results li:not([data-status="0"]) { --muted: var(--card-muted); --line: var(--edge); background: var(--card); border-color: var(--edge); }
+#results li:not([data-status="0"]) { --muted: var(--card-muted); --line: var(--edge); background: var(--card); border: 3px solid var(--edge); padding: calc(.7rem - 2px) calc(.8rem - 2px); }
 #results li:not([data-status="0"]) .actions a { color: var(--card-link); }
 #results li:not([data-status="0"]) button.ghost, #results li:not([data-status="0"]) label.button { background: var(--surface); }
 #results li[data-status="-1"] { --card: var(--card-to-read); --edge: var(--edge-to-read); }
