@@ -9,6 +9,7 @@
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
+import { shortVenue } from "./venues";
 
 let SQL: SqlJsStatic | null = null;
 
@@ -75,7 +76,16 @@ export interface SearchOptions {
   text?: string;
   read?: number | null;
   project?: string | null;
+  /** Short venue name, e.g. "CVPR". */
+  venue?: string | null;
+  year?: number | null;
+  tag?: string | null;
   limit?: number;
+}
+
+export interface Facet {
+  value: string;
+  count: number;
 }
 
 export const SEP = "\u001f";
@@ -110,6 +120,8 @@ export class Library {
     }
     const lib = new Library(db);
     lib.ensureSchema();
+    // short_venue(venue) is used to group and filter by venue acronym.
+    db.create_function("short_venue", (v: string | null) => shortVenue(v));
     return lib;
   }
 
@@ -177,7 +189,29 @@ export class Library {
       LEFT JOIN filenames f ON f.citekey = a.citekey AND f.title = a.title
       LEFT JOIN pdf_files pf ON pf.citekey = a.citekey AND pf.title = a.title`;
 
-  search({ text = "", read = null, project = null, limit = 100 }: SearchOptions): Article[] {
+  /** Venues (short names) and years, with paper counts, for the sidebar. */
+  venues(): Facet[] {
+    return this.rows<Facet>(
+      `SELECT short_venue(venue) AS value, COUNT(*) AS count FROM articles
+        WHERE venue IS NOT NULL AND venue != '' GROUP BY 1 ORDER BY count DESC, value`,
+    );
+  }
+
+  years(): Facet[] {
+    return this.rows<Facet>(
+      "SELECT CAST(year AS TEXT) AS value, COUNT(*) AS count FROM articles WHERE year IS NOT NULL GROUP BY year ORDER BY year DESC",
+    );
+  }
+
+  tagCounts(): Facet[] {
+    const counts = new Map<string, number>();
+    for (const r of this.rows<{ tags: string }>("SELECT tags FROM articles WHERE tags IS NOT NULL AND tags != ''")) {
+      for (const t of splitList(r.tags)) counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value));
+  }
+
+  private where({ text = "", read = null, project = null, venue = null, year = null, tag = null }: SearchOptions): [string, SqlValue[]] {
     const where: string[] = [];
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
@@ -189,19 +223,35 @@ export class Library {
       where.push("a.read = ?");
       params.push(read);
     }
+    if (venue) {
+      where.push("short_venue(a.venue) = ?");
+      params.push(venue);
+    }
+    if (year) {
+      where.push("a.year = ?");
+      params.push(year);
+    }
+    if (tag) {
+      // Tags are stored "a, b, c" (older rows may use ";").
+      where.push("(',' || replace(replace(a.tags, ';', ','), ', ', ',') || ',') LIKE ?");
+      params.push(`%,${tag},%`);
+    }
     if (project) {
       where.push(`EXISTS (SELECT 1 FROM article_projects ap JOIN projects p ON p.id = ap.project_id
                    WHERE ap.citekey = a.citekey AND ap.title = a.title AND p.name = ?)`);
       params.push(project);
     }
-    params.push(limit);
-    return this.rows<Article>(
-      `${Library.SELECT}
-        ${where.length ? "WHERE " + where.join(" AND ") : ""}
-        ORDER BY a.year DESC, a.title
-        LIMIT ?`,
-      params,
-    );
+    return [where.length ? "WHERE " + where.join(" AND ") : "", params];
+  }
+
+  search(opts: SearchOptions): Article[] {
+    const [where, params] = this.where(opts);
+    return this.rows<Article>(`${Library.SELECT} ${where} ORDER BY a.year DESC, a.title LIMIT ?`, [...params, opts.limit ?? 100]);
+  }
+
+  count(opts: SearchOptions): number {
+    const [where, params] = this.where(opts);
+    return Number(this.value(`SELECT COUNT(*) FROM articles a ${where}`, params));
   }
 
   get(citekey: string, title: string): Article | undefined {

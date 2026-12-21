@@ -53,15 +53,29 @@
       <p id="status" class="muted"></p>
 
       <section id="library" hidden>
-        <div class="filters">
-          <input id="q" type="search" placeholder="Search title, author, venue, tag, citekey…" />
-          <select id="read-filter"></select>
-          <select id="project-filter"></select>
+        <aside id="sidebar"></aside>
+        <div class="content">
+          <div class="filters">
+            <button id="filters-btn" class="ghost">Filters</button>
+            <input id="q" type="search" placeholder="Search title, author, venue, tag, citekey…" />
+          </div>
+          <div id="active-filters" class="chips"></div>
+          <p id="count" class="muted"></p>
+          <ul id="results"></ul>
         </div>
-        <p id="count" class="muted"></p>
-        <ul id="results"></ul>
       </section>
     </main>
+
+    <div id="viewer" hidden>
+      <div class="viewer-bar">
+        <button id="viewer-close" class="ghost small">✕ Close</button>
+        <span id="viewer-title"></span>
+        <button id="viewer-out" class="ghost small" title="Zoom out">−</button>
+        <button id="viewer-in" class="ghost small" title="Zoom in">+</button>
+        <a id="viewer-external" target="_blank" rel="noopener">Open in OneDrive</a>
+      </div>
+      <div id="viewer-pages"></div>
+    </div>
 
     <datalist id="tag-list"></datalist>
     <script type="module" src="/src/main.ts"></script>

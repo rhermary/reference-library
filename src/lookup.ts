@@ -16,6 +16,8 @@ export interface Candidate {
   source: "dblp" | "openalex";
 }
 
+import { shortVenue } from "./venues";
+
 const DBLP = "https://dblp.org";
 
 const ARXIV_ID = /(\d{4}\.\d{4,5})(v\d+)?/;
@@ -30,7 +32,7 @@ function cleanTitle(t: string): string {
 }
 
 function venueName(venue: string): string {
-  return venue === "CoRR" ? "arXiv" : venue;
+  return shortVenue(venue);
 }
 
 async function getJson(url: string): Promise<any> {
@@ -66,30 +68,6 @@ export async function searchDblp(query: string, max = 8): Promise<Candidate[]> {
 
 const OPENALEX = "https://api.openalex.org";
 const OA_FIELDS = "select=title,publication_year,primary_location,locations,authorships,doi,ids";
-
-// OpenAlex gives full venue names; map the usual ones to the short names used in the library.
-const VENUES: [RegExp, string][] = [
-  [/computer vision and pattern recognition/i, "CVPR"],
-  [/international conference on computer vision/i, "ICCV"],
-  [/european conference on computer vision/i, "ECCV"],
-  [/neural information processing systems/i, "NeurIPS"],
-  [/international conference on machine learning/i, "ICML"],
-  [/learning representations/i, "ICLR"],
-  [/aaai conference on artificial intelligence/i, "AAAI"],
-  [/international joint conference on artificial intelligence/i, "IJCAI"],
-  [/knowledge discovery (and|&) data mining/i, "KDD"],
-  [/winter conference on applications of computer vision/i, "WACV"],
-  [/international conference on pattern recognition/i, "ICPR"],
-  [/very large data bases|vldb/i, "VLDB"],
-  [/pattern analysis and machine intelligence/i, "TPAMI"],
-  [/knowledge and data engineering/i, "TKDE"],
-  [/conference on robot learning/i, "CoRL"],
-  [/^arxiv/i, "arXiv"],
-];
-
-function shortVenue(name: string): string {
-  return VENUES.find(([re]) => re.test(name))?.[1] ?? name;
-}
 
 function fromOpenAlex(w: any): Candidate {
   const loc = w.primary_location ?? {};
@@ -193,7 +171,7 @@ export function toBibtex(a: {
 
 /** The folder a paper's PDF goes in: PDFs/<VENUE>-<YEAR>. */
 export function pdfFolderFor(venue: string | null, year: number | null, root = "PDFs"): string {
-  const v = (venue || "Other").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const v = (shortVenue(venue) || "Other").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
   return `${root}/${v}-${year || "unknown"}`;
 }
 

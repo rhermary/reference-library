@@ -4,7 +4,9 @@ import { initAuth, signIn, signOut } from "./auth";
 import { Library, SEP, splitList, type Article } from "./db";
 import { toBibtex } from "./lookup";
 import { getAppFolder, getMe } from "./onedrive";
-import { attachPdf, openPdf } from "./pdf";
+import { attachPdf } from "./pdf";
+import { shortVenue } from "./venues";
+import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
 import { openAdd } from "./views/add";
@@ -89,21 +91,7 @@ function statusOptions(selected: number | null, withAll: boolean): string {
 }
 
 function refreshFilters() {
-  const read = $("read-filter") as HTMLSelectElement;
-  const chosenRead = read.value;
-  read.innerHTML = statusOptions(chosenRead === "" ? null : Number(chosenRead), true);
-  read.value = chosenRead;
-
-  const project = $("project-filter") as HTMLSelectElement;
-  const chosenProject = project.value;
-  project.innerHTML =
-    `<option value="">All projects</option>` +
-    lib()
-      .projects()
-      .map((p) => `<option value="${esc(p.name)}">${esc(p.name)} (${p.count})</option>`)
-      .join("");
-  project.value = chosenProject;
-
+  renderSidebar();
   $("tag-list").innerHTML = lib()
     .allTags()
     .map((t) => `<option value="${esc(t)}">`)
@@ -116,7 +104,7 @@ function card(a: Article, i: number): string {
   return `
     <li data-i="${i}">
       <div class="title">${esc(a.title)}</div>
-      <div class="meta">${esc(a.authors)}${a.venue ? ` · ${esc(a.venue)}` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
+      <div class="meta">${esc(a.authors)}${a.venue ? ` · <b>${esc(shortVenue(a.venue))}</b>` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
       ${
         projects.length || tags.length
           ? `<div class="chips">${projects.map((p) => `<span class="chip project">${esc(p)}</span>`).join("")}${tags
@@ -144,11 +132,10 @@ function card(a: Article, i: number): string {
 
 function renderResults() {
   const text = ($("q") as HTMLInputElement).value;
-  const read = ($("read-filter") as HTMLSelectElement).value;
-  const project = ($("project-filter") as HTMLSelectElement).value;
-  rows = lib().search({ text, read: read === "" ? null : Number(read), project: project || null, limit: 100 });
+  rows = lib().search({ text, ...filters, limit: 100 });
+  const total = rows.length < 100 ? rows.length : lib().count({ text, ...filters });
   $("count").textContent =
-    rows.length === 100 ? "Showing the first 100 matches" : `${rows.length} match${rows.length === 1 ? "" : "es"}`;
+    `${total.toLocaleString()} paper${total === 1 ? "" : "s"}` + (total > rows.length ? `, showing the newest ${rows.length}` : "");
   $("results").innerHTML = rows.map(card).join("");
 }
 
@@ -201,7 +188,8 @@ $("results").addEventListener("click", async (e) => {
   const li = target.closest<HTMLElement>("li[data-i]");
   if (!act || !li) return;
   const a = rows[Number(li.dataset.i)];
-  if (act === "open" && a.pdf_path) void openPdf(a.pdf_path);
+  // The viewer (pdf.js) is loaded on first use to keep startup fast.
+  if (act === "open" && a.pdf_path) void import("./viewer").then((v) => v.openViewer(a.pdf_path!, a.title));
   if (act === "edit") openEditor(li, a);
   if (act === "save-edit") await saveEditor(li, a);
   if (act === "bib") {
@@ -238,8 +226,7 @@ $("q").oninput = () => {
   window.clearTimeout(searchTimer);
   searchTimer = window.setTimeout(renderResults, 200);
 };
-$("read-filter").onchange = renderResults;
-$("project-filter").onchange = renderResults;
+initSidebar(renderResults);
 
 app.refresh = () => {
   refreshFilters();

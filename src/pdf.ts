@@ -19,24 +19,3 @@ export async function attachPdf(
   await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today() });
   return path;
 }
-
-/**
- * Open a PDF stored in OneDrive. The window is opened right away, before any
- * network call, because iOS blocks windows opened later than the tap.
- */
-export async function openPdf(path: string): Promise<void> {
-  const win = window.open("about:blank", "_blank");
-  try {
-    const item = await drive.getItem(path);
-    if (win) win.location.href = item.webUrl;
-    else window.location.href = item.webUrl;
-  } catch (err) {
-    win?.close();
-    alertError(`Could not open the PDF (${path}): ${(err as Error).message}`);
-  }
-}
-
-function alertError(msg: string) {
-  const el = document.getElementById("status");
-  if (el) el.textContent = msg;
-}
