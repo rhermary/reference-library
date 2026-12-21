@@ -3,6 +3,7 @@
 import { getToken } from "./auth";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
+const GRAPH_BETA = "https://graph.microsoft.com/beta";
 /** Graph limits simple uploads to 4 MB; bigger files need an upload session. */
 const SIMPLE_UPLOAD_LIMIT = 4 * 1024 * 1024;
 /** Upload session chunks must be multiples of 320 KiB. 32 x 320 KiB = 10 MiB. */
@@ -80,6 +81,8 @@ export async function download(path: string): Promise<{ item: DriveItem; bytes: 
 type Route = { name: string; run: (id: string) => Promise<Response> };
 
 const ROUTES: Route[] = [
+  // contentStream sends the bytes without a redirect, but is only documented on Graph's beta endpoint.
+  { name: "contentStream-beta", run: (id) => graph(`${GRAPH_BETA}/me/drive/items/${id}/contentStream`) },
   { name: "contentStream", run: (id) => graph(`${GRAPH}/me/drive/items/${id}/contentStream`) },
   {
     name: "downloadUrl",
@@ -104,15 +107,18 @@ const ROUTES: Route[] = [
 const ROUTE_KEY = "reference-library:download-route";
 
 async function downloadUrl(id: string): Promise<string> {
-  const res = await graph(`${GRAPH}/me/drive/items/${id}?$select=id,@microsoft.graph.downloadUrl`);
-  const url = (await res.json())["@microsoft.graph.downloadUrl"];
+  const key = "@microsoft.graph.downloadUrl";
+  const item = `${GRAPH}/me/drive/items/${id}`;
+  // The property can be missing when selected by name, so fall back to the full item.
+  const url =
+    (await (await graph(`${item}?$select=id,${key}`)).json())[key] ?? (await (await graph(item)).json())[key];
   if (!url) throw new Error("no download URL returned");
   return url;
 }
 
 async function fetchOk(url: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
   return res;
 }
 
