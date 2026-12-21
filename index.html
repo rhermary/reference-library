@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#1f2937" />
+    <title>Reference Library</title>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>Reference Library</h1>
+      <span id="sync" class="sync" hidden></span>
+      <button id="save" hidden>Save now</button>
+      <button id="settings-btn" class="ghost" title="Settings">⚙</button>
+    </header>
+
+    <main>
+      <section id="welcome" class="card" hidden>
+        <p>Sign in with your Microsoft account to open your reference database from OneDrive.</p>
+        <button id="signin">Sign in with Microsoft</button>
+        <p class="muted">Or try it with a local copy (changes stay in this tab until you download them):</p>
+        <label class="file">Open a local .sqlite file<input id="local-file" type="file" accept=".sqlite,.db" /></label>
+      </section>
+
+      <section id="settings" class="card" hidden>
+        <h2>Settings</h2>
+        <p id="account" class="muted"></p>
+        <label>Microsoft app (client) ID<input id="clientId" autocomplete="off" /></label>
+        <label>Database path in OneDrive<input id="dbPath" placeholder="Research/Library/overview.sqlite" /></label>
+        <label>PDF folder in OneDrive<input id="pdfFolder" placeholder="Research/Library/PDFs" /></label>
+        <div class="row">
+          <button id="settings-save">Save settings</button>
+          <button id="signout" class="ghost" hidden>Sign out</button>
+        </div>
+      </section>
+
+      <p id="status" class="muted"></p>
+
+      <section id="library" hidden>
+        <div class="filters">
+          <input id="q" type="search" placeholder="Search title, author, venue, tag, citekey…" />
+          <select id="read-filter"></select>
+        </div>
+        <p id="count" class="muted"></p>
+        <ul id="results"></ul>
+        <button id="download" class="ghost" hidden>Download a copy of the database</button>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

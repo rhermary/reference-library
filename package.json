@@ -1,0 +1,21 @@
+{
+  "name": "reference-library",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "^5.32.0",
+    "idb-keyval": "^6.3.0",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/sql.js": "^1.16.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f5;
+  --card: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #2563eb;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111317; --card: #1a1d23; --text: #e5e7eb; --muted: #9ca3af; --line: #2a2f37; --accent: #60a5fa; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+[hidden] { display: none !important; }
+.bar {
+  position: sticky; top: 0; z-index: 1; display: flex; gap: .5rem; align-items: center;
+  padding: .6rem max(1rem, env(safe-area-inset-left)); background: var(--card); border-bottom: 1px solid var(--line);
+}
+.bar h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+main { max-width: 900px; margin: 0 auto; padding: 1rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+.card h2 { margin-top: 0; font-size: 1rem; }
+label { display: block; margin: .6rem 0; font-size: .9rem; }
+input, select, button { font: inherit; }
+input:not([type=file]), select {
+  width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--text); margin-top: .25rem;
+}
+button { padding: .5rem .9rem; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: white; cursor: pointer; }
+button.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+.row { display: flex; gap: .5rem; }
+.muted { color: var(--muted); font-size: .9rem; }
+.file input { display: block; margin-top: .4rem; }
+.sync { font-size: .8rem; color: var(--muted); }
+.sync.unsaved { color: #d97706; }
+.sync.error { color: #dc2626; }
+.filters { display: flex; gap: .5rem; }
+.filters input { flex: 3; margin: 0; }
+.filters select { flex: 1; margin: 0; }
+#results { list-style: none; padding: 0; margin: 0; }
+#results li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; margin-bottom: .5rem; }
+.title { font-weight: 600; }
+.meta { font-size: .85rem; color: var(--muted); margin: .2rem 0 .5rem; }
+.actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.actions select { width: auto; margin: 0; padding: .3rem .5rem; }
+.actions a { font-size: .85rem; color: var(--accent); }

@@ -1,0 +1,64 @@
+// Microsoft sign-in, entirely in the browser (MSAL, auth code flow with PKCE).
+// Redirect flow rather than popups: popups are unreliable on iOS Safari.
+
+import {
+  PublicClientApplication,
+  InteractionRequiredAuthError,
+  type AccountInfo,
+} from "@azure/msal-browser";
+
+export const SCOPES = ["Files.ReadWrite", "User.Read"];
+
+let msal: PublicClientApplication | null = null;
+
+function redirectUri(): string {
+  return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+}
+
+/** Initialise MSAL and finish a sign-in redirect if we are coming back from one. */
+export async function initAuth(clientId: string): Promise<AccountInfo | null> {
+  msal = new PublicClientApplication({
+    auth: {
+      clientId,
+      // "common" accepts work/school accounts and personal Microsoft accounts.
+      authority: "https://login.microsoftonline.com/common",
+      redirectUri: redirectUri(),
+    },
+    cache: { cacheLocation: "localStorage" },
+  });
+  await msal.initialize();
+
+  const result = await msal.handleRedirectPromise();
+  if (result?.account) msal.setActiveAccount(result.account);
+
+  const account = msal.getActiveAccount() ?? msal.getAllAccounts()[0] ?? null;
+  if (account) msal.setActiveAccount(account);
+  return account;
+}
+
+export async function signIn(): Promise<void> {
+  if (!msal) throw new Error("Auth not initialised");
+  await msal.loginRedirect({ scopes: SCOPES, prompt: "select_account" });
+}
+
+export async function signOut(): Promise<void> {
+  if (!msal) return;
+  await msal.logoutRedirect({ postLogoutRedirectUri: redirectUri() });
+}
+
+export async function getToken(): Promise<string> {
+  if (!msal) throw new Error("Auth not initialised");
+  const account = msal.getActiveAccount();
+  if (!account) throw new Error("Not signed in");
+  try {
+    const res = await msal.acquireTokenSilent({ scopes: SCOPES, account });
+    return res.accessToken;
+  } catch (err) {
+    if (err instanceof InteractionRequiredAuthError) {
+      await msal.acquireTokenRedirect({ scopes: SCOPES, account });
+      // The page navigates away; this promise never resolves.
+      return new Promise(() => {});
+    }
+    throw err;
+  }
+}
