@@ -13,14 +13,19 @@ const KEY = "reference-library:settings";
 
 const DEFAULTS: Settings = {
   clientId: import.meta.env.VITE_MS_CLIENT_ID ?? "",
-  dbPath: "",
-  pdfFolder: "",
+  dbPath: "database.sqlite",
+  pdfFolder: "PDFs",
 };
 
 export function loadSettings(): Settings {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { ...DEFAULTS, ...stored, clientId: stored.clientId || DEFAULTS.clientId };
+    // Empty values fall back to the defaults.
+    return {
+      clientId: stored.clientId || DEFAULTS.clientId,
+      dbPath: stored.dbPath || DEFAULTS.dbPath,
+      pdfFolder: stored.pdfFolder || DEFAULTS.pdfFolder,
+    };
   } catch {
     return { ...DEFAULTS };
   }
