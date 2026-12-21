@@ -1,0 +1,172 @@
+// Paper notes: one Markdown file per paper, Notes/<citekey>.md in the app folder,
+// compatible with the Obsidian Reference Linker plugin (same frontmatter, and an
+// "## Annotations" section at the end that is rewritten from the highlights).
+
+import { get, set } from "idb-keyval";
+import type { Article, Highlight } from "./db";
+import * as drive from "./onedrive";
+import { shortVenue } from "./venues";
+
+export const NOTES_FOLDER = "Notes";
+const ANNOTATIONS = "## Annotations";
+
+export const notePath = (citekey: string) => `${NOTES_FOLDER}/${citekey}.md`;
+
+/** Text of every note, by citekey, for search. Filled by syncNotes() and kept up to date on load/save. */
+export const noteIndex = new Map<string, string>();
+const keyOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
+const INDEX_KEY = "notes:index";
+
+/**
+ * Bring every note into this device's cache (only the ones that changed), so they
+ * can be searched, also offline. Returns how many notes there are.
+ */
+export async function syncNotes(): Promise<number> {
+  const cached = (await get<Record<string, { modified: string; text: string }>>(INDEX_KEY)) ?? {};
+  for (const [path, v] of Object.entries(cached)) noteIndex.set(keyOf(path), v.text);
+  let files: Awaited<ReturnType<typeof drive.listFolder>>;
+  try {
+    files = (await drive.listFolder(NOTES_FOLDER)).filter((f) => f.name.endsWith(".md"));
+  } catch {
+    return noteIndex.size;
+  }
+  const next: typeof cached = {};
+  for (const f of files) {
+    const old = cached[f.path];
+    if (old && old.modified === f.lastModified) {
+      next[f.path] = old;
+      continue;
+    }
+    try {
+      const text = new TextDecoder().decode(await drive.downloadById(f.id));
+      next[f.path] = { modified: f.lastModified, text };
+      noteIndex.set(keyOf(f.path), text);
+    } catch {
+      if (old) next[f.path] = old;
+    }
+  }
+  await set(INDEX_KEY, next);
+  return files.length;
+}
+
+export interface Note {
+  path: string;
+  text: string;
+  /** eTag of the version on OneDrive this text is based on; "" for a new note. */
+  eTag: string;
+  /** Saved on this device only (offline, or using a local database file). */
+  localOnly?: boolean;
+}
+
+/** The frontmatter and heading of the plugin's template. */
+export function newNote(a: Article): string {
+  const year = a.year ?? "";
+  return [
+    "---",
+    `title: ${a.title.replace(/:/g, "")}`,
+    `authors: ${a.authors ?? ""}`,
+    `year: ${year}`,
+    `journal: ${shortVenue(a.venue)}`,
+    `citeKey: ${a.citekey}`,
+    "---",
+    "",
+    `# ${a.title}`,
+    "",
+    "",
+  ].join("\n");
+}
+
+const cacheKey = (path: string) => `note:${path}`;
+
+/** Load a note from OneDrive (or the local copy when offline). Returns a fresh one if none exists yet. */
+export async function loadNote(a: Article): Promise<Note> {
+  const path = notePath(a.citekey);
+  try {
+    const item = await drive.getItemOrNull(path);
+    if (!item) return { path, text: newNote(a), eTag: "" };
+    const cached = await get<Note>(cacheKey(path));
+    if (cached && cached.eTag === item.eTag) return cached;
+    const text = new TextDecoder().decode(await drive.downloadById(item.id));
+    const note = { path, text, eTag: item.eTag };
+    await set(cacheKey(path), note);
+    noteIndex.set(a.citekey, text);
+    return note;
+  } catch {
+    // Offline or not signed in: work on the copy kept on this device.
+    const cached = await get<Note>(cacheKey(path));
+    return { ...(cached ?? { path, text: newNote(a), eTag: "" }), localOnly: true };
+  }
+}
+
+/**
+ * Save a note. If it changed on OneDrive meanwhile (edited in Obsidian or on
+ * another device), throws drive.ConflictError so the caller can ask what to do.
+ */
+export async function saveNote(note: Note, force = false): Promise<Note> {
+  noteIndex.set(keyOf(note.path), note.text);
+  const bytes = new TextEncoder().encode(note.text);
+  try {
+    const item = await drive.upload(note.path, bytes, force || !note.eTag ? undefined : note.eTag);
+    const saved = { path: note.path, text: note.text, eTag: item.eTag };
+    await set(cacheKey(note.path), saved);
+    return saved;
+  } catch (err) {
+    if (err instanceof drive.ConflictError) throw err;
+    // Keep it on this device; it is uploaded at the next save that works.
+    const local = { ...note, localOnly: true };
+    await set(cacheKey(note.path), local);
+    return local;
+  }
+}
+
+/** Keep a version that lost against a newer one in its own file, when nobody is there to choose. */
+export async function saveCopy(note: Note): Promise<void> {
+  const when = new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
+  await drive.upload(note.path.replace(/\.md$/, ` (copy ${when}).md`), new TextEncoder().encode(note.text));
+}
+
+/** The part of the note written by hand, i.e. everything before "## Annotations". */
+export function body(text: string): string {
+  const i = text.search(/^## Annotations\s*$/m);
+  return i < 0 ? text : text.slice(0, i).replace(/\s+$/, "\n");
+}
+
+/** Rewrite the "## Annotations" section from the highlights (Obsidian ==highlight== syntax), keeping `rest` after them. */
+export function withAnnotations(text: string, highlights: Highlight[], rest = ""): string {
+  const head = body(text).replace(/\s+$/, "");
+  if (!highlights.length && !rest) return head + "\n";
+  const lines = highlights.map((h) => {
+    const quote = h.text.replace(/\s+/g, " ").trim();
+    const comment = h.comment.trim() ? `\n    ${h.comment.trim().replace(/\n/g, "\n    ")}` : "";
+    return `- ==${quote}== (p. ${h.page})${comment}`;
+  });
+  if (rest) lines.push(lines.length ? `\n${rest}` : rest);
+  return `${head}\n\n${ANNOTATIONS}\n\n${lines.join("\n")}\n`;
+}
+
+export interface NoteAnnotation {
+  text: string;
+  page: number;
+  comment: string;
+}
+
+/**
+ * Read the "## Annotations" section back. `rest` is whatever is not in the format
+ * written by withAnnotations(), e.g. added by hand, so that it can be kept.
+ */
+export function parseAnnotations(text: string): { items: NoteAnnotation[]; rest: string } {
+  const i = text.search(/^## Annotations\s*$/m);
+  const items: NoteAnnotation[] = [];
+  const rest: string[] = [];
+  let current: NoteAnnotation | null = null;
+  for (const line of i < 0 ? [] : text.slice(i).split("\n").slice(1)) {
+    const m = /^- ==(.*)== \(p\. (\d+)\)$/.exec(line);
+    if (m) items.push((current = { text: m[1], page: Number(m[2]), comment: "" }));
+    else if (current && line.startsWith("    ")) current.comment += (current.comment ? "\n" : "") + line.slice(4);
+    else {
+      if (line.trim()) current = null;
+      rest.push(line);
+    }
+  }
+  return { items, rest: rest.join("\n").trim() };
+}

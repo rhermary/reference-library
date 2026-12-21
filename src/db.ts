@@ -49,6 +49,19 @@ export interface Project {
   count: number;
 }
 
+/** A highlight made in the app. Rects are fractions (0–1) of the page size. */
+export interface Highlight {
+  id: string;
+  citekey: string;
+  title: string;
+  page: number;
+  rects: { x: number; y: number; w: number; h: number }[];
+  text: string;
+  color: string;
+  comment: string;
+  created: string;
+}
+
 export interface NewArticle {
   citekey: string;
   title: string;
@@ -62,16 +75,20 @@ export interface NewArticle {
 }
 
 /**
- * A change made in the app. Changes are kept as a list so they can be
- * re-applied on top of a newer copy of the database if another device saved
- * in the meantime, instead of overwriting that device's work. Each one must be
- * safe to apply twice.
+ * A change made in the app. Changes are saved as a list in their own small file
+ * and re-applied on top of the reference database every time it is opened, so
+ * each one must be safe to apply twice. When adding a kind, also add it to
+ * tools/merge_changes.py, and to compact() in changes.ts if a later change can
+ * replace an earlier one.
  */
 export type Change =
   | { kind: "status"; citekey: string; title: string; read: number }
   | { kind: "tags"; citekey: string; title: string; tags: string[] }
   | { kind: "add"; article: NewArticle; date: string }
   | { kind: "pdf"; citekey: string; title: string; path: string; date: string; source?: string; detail?: string }
+  | { kind: "highlight"; highlight: Highlight }
+  | { kind: "highlight-edit"; id: string; color?: string; comment?: string }
+  | { kind: "highlight-delete"; id: string }
   | { kind: "pdfsource"; citekey: string; title: string; source: string; detail: string }
   | { kind: "pdfs"; items: { citekey: string; title: string; path: string; source?: string; detail?: string }[]; date: string }
   | { kind: "project"; name: string }
@@ -116,6 +133,9 @@ export function splitList(value: string | null | undefined): string[] {
 export class Library {
   private constructor(private db: Database) {}
 
+  /** Looks up a paper's note text; set by the notes module. */
+  static noteText: (citekey: string) => string | undefined = () => undefined;
+
   static async open(bytes: Uint8Array): Promise<Library> {
     const SQL = await sqlJs();
     const db = new SQL.Database(bytes);
@@ -129,6 +149,10 @@ export class Library {
     lib.ensureSchema();
     // short_venue(venue) is used to group and filter by venue acronym.
     db.create_function("short_venue", (v: string | null) => shortVenue(v));
+    // note_has(citekey, word): whether the paper's note contains the word (notes live in OneDrive, not in the DB).
+    db.create_function("note_has", (key: string, word: string) =>
+      Library.noteText(key)?.toLowerCase().includes(String(word).toLowerCase()) ? 1 : 0,
+    );
     return lib;
   }
 
@@ -139,6 +163,10 @@ export class Library {
         PRIMARY KEY(citekey, title));
       CREATE TABLE IF NOT EXISTS projects(
         id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+      CREATE TABLE IF NOT EXISTS highlights(
+        id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, rects TEXT,
+        text TEXT, color TEXT, comment TEXT, created TEXT);
+      CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title);
       CREATE TABLE IF NOT EXISTS article_projects(
         citekey TEXT, title TEXT, project_id INTEGER REFERENCES projects(id),
         PRIMARY KEY(citekey, title, project_id));
@@ -237,9 +265,11 @@ export class Library {
     const where: string[] = [];
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
-      where.push("(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ?)");
+      where.push(`(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ?
+        OR note_has(a.citekey, ?)
+        OR EXISTS (SELECT 1 FROM highlights h WHERE h.citekey = a.citekey AND h.title = a.title AND (h.text LIKE ? OR h.comment LIKE ?)))`);
       const like = `%${word}%`;
-      params.push(like, like, like, like, like);
+      params.push(like, like, like, like, like, word, like, like);
     }
     if (read !== null) {
       where.push("a.read = ?");
@@ -283,6 +313,27 @@ export class Library {
 
   get(citekey: string, title: string): Article | undefined {
     return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? AND a.title = ?`, [citekey, title])[0];
+  }
+
+  highlights(citekey: string, title: string): Highlight[] {
+    return this.rows<Record<string, SqlValue>>(
+      "SELECT * FROM highlights WHERE citekey = ? AND title = ? ORDER BY page, created",
+      [citekey, title],
+    ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
+  }
+
+  byCitekey(citekey: string): Article | undefined {
+    return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? LIMIT 1`, [citekey])[0];
+  }
+
+  /** Papers to suggest while typing a citation: citekeys starting with the text first, then papers already sorted. */
+  citeSearch(text: string, limit = 12): Article[] {
+    const q = text.replace(/[\\%_]/g, "\\$&");
+    return this.rows<Article>(
+      `${Library.SELECT} WHERE a.citekey LIKE ? ESCAPE '\\'
+        ORDER BY a.citekey LIKE ? ESCAPE '\\' DESC, a.read != 0 DESC, a.year DESC, a.citekey LIMIT ?`,
+      [`%${q}%`, `${q}%`, limit],
+    );
   }
 
   hasCitekey(citekey: string): boolean {
@@ -357,6 +408,22 @@ export class Library {
       }
       case "pdf":
         this.setPdf(change, change.date);
+        break;
+      case "highlight": {
+        const h = change.highlight;
+        this.db.run(
+          `INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [h.id, h.citekey, h.title, h.page, JSON.stringify(h.rects), h.text, h.color, h.comment, h.created],
+        );
+        break;
+      }
+      case "highlight-edit":
+        if (change.color !== undefined) this.db.run("UPDATE highlights SET color = ? WHERE id = ?", [change.color, change.id]);
+        if (change.comment !== undefined) this.db.run("UPDATE highlights SET comment = ? WHERE id = ?", [change.comment, change.id]);
+        break;
+      case "highlight-delete":
+        this.db.run("DELETE FROM highlights WHERE id = ?", [change.id]);
         break;
       case "pdfsource":
         this.db.run("UPDATE pdf_files SET source = ?, source_detail = ? WHERE citekey = ? AND title = ?", [

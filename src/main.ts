@@ -7,12 +7,17 @@ import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
 import { attachPdf } from "./pdf";
 import { shortVenue } from "./venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
+import { closeDrawer, initNav, loadMaps } from "./views/nav";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
 import { openAdd } from "./views/add";
 import { openImport } from "./views/importcsv";
 import { openOrganise } from "./views/organise";
+import { noteIndex, syncNotes } from "./notes";
+
+// Text search also looks inside notes (kept on this device after each sync).
+Library.noteText = (k) => noteIndex.get(k);
 
 app.settings = loadSettings();
 let signedIn = false;
@@ -43,11 +48,21 @@ function fillSettings() {
   ($("pdfFolder") as HTMLInputElement).value = app.settings.pdfFolder;
 }
 
+/** The panels are part of the library page, so leave a map that covers it. */
+function showPage() {
+  app.closeMap();
+  closeDrawer();
+}
+
 $("settings-btn").onclick = () => {
+  showPage();
   fillSettings();
   togglePanel("settings");
 };
-$("tools-btn").onclick = () => togglePanel("tools");
+$("tools-btn").onclick = () => {
+  showPage();
+  togglePanel("tools");
+};
 $("add-btn").onclick = () => openAdd();
 $("organise-btn").onclick = () => void openOrganise();
 $("import-btn").onclick = () => openImport();
@@ -124,6 +139,7 @@ function card(a: Article, i: number): string {
               ? `<label class="small button ghost">Attach PDF<input type="file" accept="application/pdf" data-act="attach" hidden /></label>`
               : ""
         }
+        ${online() ? `<button class="small ghost" data-act="note">Note</button>` : ""}
         <button class="small ghost" data-act="edit">Edit</button>
         </div>
         <div class="group links">
@@ -156,6 +172,11 @@ function rerender(li: HTMLElement) {
   rows[i] = fresh;
   li.outerHTML = card(fresh, i);
   refreshFilters();
+}
+
+async function openNote(a: Article) {
+  const popup = await import("./notepopup");
+  await popup.openNotePopup(a);
 }
 
 /** Cards all have the same height; expanding one shows its full title, authors and tags. */
@@ -217,10 +238,14 @@ $("results").addEventListener("click", async (e) => {
   const target = e.target as HTMLElement;
   const act = target.dataset.act;
   const li = target.closest<HTMLElement>("li[data-i]");
-  if (!act || !li) return;
+  if (!li) return;
   const a = rows[Number(li.dataset.i)];
-  // The viewer (pdf.js) is loaded on first use to keep startup fast.
-  if (act === "open" && a.pdf_path) void import("./viewer").then((v) => v.openViewer(a.pdf_path!, a.title));
+  // Anywhere on the card that isn't a control opens the note (but not when selecting text).
+  if (!act && online() && !target.closest("button, a, input, select, label, .editor") && !window.getSelection()?.toString()) void openNote(a);
+  if (!act) return;
+  // The reader (pdf.js, notes) is loaded on first use to keep startup fast.
+  if (act === "note") void openNote(a);
+  if (act === "open") void import("./reader").then((r) => r.openPaper(a));
   if (act === "expand") expand(li, !li.classList.contains("open"));
   if (act === "edit") openEditor(li, a);
   if (act === "save-edit") await saveEditor(li, a);
@@ -259,6 +284,7 @@ $("q").oninput = () => {
   window.clearTimeout(searchTimer);
   searchTimer = window.setTimeout(renderResults, 200);
 };
+initNav();
 initSidebar(renderResults);
 
 app.refresh = () => {
@@ -272,8 +298,13 @@ function showLibrary() {
   $("tools-btn").hidden = false;
   $("add-btn").hidden = false;
   $("organise-btn").hidden = !online();
-  setStatus(`${lib().total().toLocaleString()} references`);
+  setStatus("");
   app.refresh();
+  void loadMaps();
+  if (online())
+    void syncNotes()
+      .then(() => app.refresh())
+      .catch(() => undefined);
 }
 
 // Local-file mode: no OneDrive, useful for trying the app out.
@@ -307,7 +338,7 @@ async function start() {
   if (!settings.clientId) {
     $("welcome").hidden = false;
     $("signin").hidden = true;
-    setStatus("Add the Microsoft app (client) ID in Settings (⚙) to connect to OneDrive.");
+    setStatus("Add the Microsoft app (client) ID in Settings to connect to OneDrive.");
     return;
   }
   try {

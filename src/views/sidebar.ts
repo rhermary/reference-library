@@ -1,7 +1,8 @@
-// Left sidebar: browse by status, project, venue, year and tag.
+// Filters next to the list of papers: status, PDF, venue, year and tag.
+// Projects are in the main sidebar (nav.ts).
 // Clicking an entry filters the list; clicking it again clears that filter.
 
-import { $, esc, lib } from "../app";
+import { $, app, esc, lib } from "../app";
 import type { Facet } from "../db";
 
 export interface Filters {
@@ -36,7 +37,8 @@ let onChange: () => void = () => {};
 
 export function initSidebar(changed: () => void): void {
   onChange = changed;
-  $("filters-btn").onclick = () => document.body.classList.toggle("sidebar-open");
+  const drawer = window.matchMedia("(max-width: 1250px)");
+  $("filters-btn").onclick = () => document.body.classList.toggle(drawer.matches ? "sidebar-open" : "filters-hidden");
   $("sidebar").addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest("[data-done]")) {
       document.body.classList.remove("sidebar-open");
@@ -56,6 +58,12 @@ export function initSidebar(changed: () => void): void {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
     if (el) toggle(el.dataset.k as Key, null);
   });
+}
+
+export function setProject(name: string | null) {
+  filters.project = name;
+  renderSidebar();
+  onChange();
 }
 
 function toggle(key: Key, raw: string | null) {
@@ -86,6 +94,7 @@ function section(key: Key, items: Facet[], label: (f: Facet) => string = (f) => 
 }
 
 export function renderSidebar(): void {
+  app.navChanged();
   const l = lib();
   const statuses = l.statuses().map((s) => ({ value: String(s.read), count: s.count, meaning: s.meaning }));
   const meaning = new Map(statuses.map((s) => [s.value, s.meaning]));
@@ -94,7 +103,6 @@ export function renderSidebar(): void {
   $("sidebar").innerHTML =
     `<button class="done" data-done>Show papers</button>` +
     section("read", statuses, (f) => meaning.get(f.value) ?? f.value) +
-    section("project", l.projects().map((p) => ({ value: p.name, count: p.count }))) +
     section(
       "pdf",
       l.pdfSources().sort((a, b) => PDF_ORDER.indexOf(a.value) - PDF_ORDER.indexOf(b.value)),
@@ -118,7 +126,7 @@ export function renderSidebar(): void {
 
   // Active filters, shown above the list with a × to clear each.
   $("active-filters").innerHTML = (Object.keys(filters) as Key[])
-    .filter((k) => filters[k] !== null)
+    .filter((k) => k !== "project" && filters[k] !== null)
     .map((k) => {
       const v = String(filters[k]);
       const text = k === "read" ? meaning.get(v) ?? v : k === "pdf" ? PDF_LABELS[v] ?? v : v;

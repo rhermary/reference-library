@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Merge the changes made in the Reference Library app into the SQLite database.
+
+The app saves statuses, tags, projects, highlights, PDF records and added papers in
+database.changes.json and leaves database.sqlite alone. Run this when a Python
+tool needs to see them in the database itself. Running it twice is harmless.
+
+    python3 tools/merge_changes.py --db database.sqlite --changes database.changes.json
+    python3 tools/merge_changes.py --db database.sqlite --changes database.changes.json --gzip
+
+The database is backed up first. --gzip also writes <db>.gz, which the app can
+open instead of the database and is about a third of the size to download.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import shutil
+import sqlite3
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from organise_pdfs import ensure_schema as ensure_pdf_schema
+
+
+def ensure_schema(db: sqlite3.Connection) -> None:
+    """Same tables as ensureSchema() in src/db.ts."""
+    ensure_pdf_schema(db)
+    db.execute("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL)")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS article_projects(citekey TEXT, title TEXT, "
+        "project_id INTEGER REFERENCES projects(id), PRIMARY KEY(citekey, title, project_id))"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS highlights(id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, "
+        "rects TEXT, text TEXT, color TEXT, comment TEXT, created TEXT)"
+    )
+    db.execute("CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title)")
+
+
+def set_pdf(db: sqlite3.Connection, p: dict, date: str) -> None:
+    db.execute(
+        "INSERT INTO pdf_files (citekey, title, path, added, source, source_detail) VALUES (?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(citekey, title) DO UPDATE SET path = excluded.path, "
+        "source = COALESCE(excluded.source, pdf_files.source), "
+        "source_detail = COALESCE(excluded.source_detail, pdf_files.source_detail)",
+        (p["citekey"], p["title"], p["path"], date, p.get("source"), p.get("detail")),
+    )
+
+
+def apply(db: sqlite3.Connection, c: dict) -> None:
+    """Same as Library.apply() in src/db.ts."""
+    kind = c["kind"]
+    if kind == "status":
+        db.execute("UPDATE articles SET read = ? WHERE citekey = ? AND title = ?", (c["read"], c["citekey"], c["title"]))
+    elif kind == "tags":
+        db.execute(
+            "UPDATE articles SET tags = ? WHERE citekey = ? AND title = ?",
+            (", ".join(c["tags"]) or None, c["citekey"], c["title"]),
+        )
+    elif kind == "add":
+        a = c["article"]
+        db.execute(
+            "INSERT OR IGNORE INTO articles (citekey, read, title, authors, link, venue, year, PDF_link, tags, "
+            "insertion_type, insertion_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'app', ?)",
+            (a["citekey"], a["read"], a["title"], ", ".join(a["authors"]), a["link"] or None, a["venue"] or None,
+             a["year"] or None, a["pdf_link"] or None, ", ".join(a["tags"]) or None, c["date"]),
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO filenames (citekey, title, name) VALUES (?, ?, ?)",
+            (a["citekey"], a["title"], a["citekey"]),
+        )
+    elif kind == "pdf":
+        set_pdf(db, c, c["date"])
+    elif kind == "pdfs":
+        for item in c["items"]:
+            set_pdf(db, item, c["date"])
+    elif kind == "pdfsource":
+        db.execute(
+            "UPDATE pdf_files SET source = ?, source_detail = ? WHERE citekey = ? AND title = ?",
+            (c["source"], c["detail"] or None, c["citekey"], c["title"]),
+        )
+    elif kind == "highlight":
+        h = c["highlight"]
+        db.execute(
+            "INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (h["id"], h["citekey"], h["title"], h["page"], json.dumps(h["rects"], separators=(",", ":")),
+             h["text"], h["color"], h["comment"], h["created"]),
+        )
+    elif kind == "highlight-edit":
+        for col in ("color", "comment"):
+            if c.get(col) is not None:
+                db.execute(f"UPDATE highlights SET {col} = ? WHERE id = ?", (c[col], c["id"]))
+    elif kind == "highlight-delete":
+        db.execute("DELETE FROM highlights WHERE id = ?", (c["id"],))
+    elif kind == "project":
+        db.execute("INSERT OR IGNORE INTO projects (name) VALUES (?)", (c["name"],))
+    elif kind == "assign":
+        db.execute("INSERT OR IGNORE INTO projects (name) VALUES (?)", (c["project"],))
+        if c["on"]:
+            db.execute(
+                "INSERT OR IGNORE INTO article_projects (citekey, title, project_id) "
+                "SELECT ?, ?, id FROM projects WHERE name = ?",
+                (c["citekey"], c["title"], c["project"]),
+            )
+        else:
+            db.execute(
+                "DELETE FROM article_projects WHERE citekey = ? AND title = ? "
+                "AND project_id = (SELECT id FROM projects WHERE name = ?)",
+                (c["citekey"], c["title"], c["project"]),
+            )
+    else:
+        raise ValueError(f'unknown change "{kind}": update this repository (git pull) and try again')
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--db", required=True, type=Path, help="database.sqlite")
+    ap.add_argument("--changes", required=True, type=Path, help="database.changes.json, downloaded from OneDrive")
+    ap.add_argument("--gzip", action="store_true", help="also write <db>.gz")
+    args = ap.parse_args()
+
+    db_path = args.db.expanduser().resolve(strict=True)
+    data = json.loads(args.changes.expanduser().read_text(encoding="utf-8"))
+    if data.get("version") != 1:
+        sys.exit("This changes file comes from a newer version of the app: update this repository (git pull).")
+
+    backup = db_path.with_name(f"{db_path.stem}.backup-{datetime.now():%Y%m%d-%H%M%S}{db_path.suffix}")
+    shutil.copy2(db_path, backup)
+    print(f"Database backed up to {backup}")
+
+    db = sqlite3.connect(db_path)
+    try:
+        with db:  # all or nothing
+            db.execute("BEGIN")
+            ensure_schema(db)
+            for change in data["changes"]:
+                apply(db, change)
+    except ValueError as err:
+        sys.exit(f"Nothing merged: {err}")
+    finally:
+        db.close()
+    print(f"Merged {len(data['changes']):,} changes into {db_path}")
+
+    if args.gzip:
+        gz = db_path.with_name(db_path.name + ".gz")
+        with open(db_path, "rb") as src, gzip.open(gz, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        print(f"Wrote {gz} ({gz.stat().st_size / 1e6:.1f} MB)")
+
+
+if __name__ == "__main__":
+    main()
