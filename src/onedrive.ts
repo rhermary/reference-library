@@ -266,14 +266,15 @@ export async function listPdfs(onProgress?: (n: number) => void): Promise<FileEn
 }
 
 /** Files directly inside a folder of the app folder (empty if the folder doesn't exist). */
-export async function listFolder(path: string): Promise<(FileEntry & { lastModified: string })[]> {
+export async function listFolder(path: string, depth = 0): Promise<(FileEntry & { lastModified: string })[]> {
   const out: (FileEntry & { lastModified: string })[] = [];
-  let next: string | undefined = `${itemUrl(path)}/children?$top=999&$select=id,name,file,webUrl,lastModifiedDateTime`;
+  let next: string | undefined = `${itemUrl(path)}/children?$top=999&$select=id,name,file,folder,webUrl,lastModifiedDateTime`;
   try {
     while (next) {
       const page: { value: any[]; "@odata.nextLink"?: string } = await (await graph(next)).json();
       for (const item of page.value) {
         if (item.file) out.push({ id: item.id, name: item.name, path: `${path}/${item.name}`, webUrl: item.webUrl, lastModified: item.lastModifiedDateTime });
+        else if (item.folder && depth > 0) out.push(...(await listFolder(`${path}/${item.name}`, depth - 1)));
       }
       next = page["@odata.nextLink"];
     }

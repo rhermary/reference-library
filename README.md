@@ -16,6 +16,13 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 - **Safe saves:** uploads use `If-Match`. If another device saved in the meantime,
   the app downloads its changes, adds yours on top, and saves again.
 
+## Notes, citations and mind maps
+
+- Each paper has a note, `Notes/<citekey>.md`. Click a paper, in the library or on a map, to open it.
+- Type `@` and a citekey in a note or a map card to cite a paper. It is stored as an Obsidian link,
+  `[[Kim2023ContrastiveTA|Kim et al., 2023]]`, and shown as a clickable [Kim et al., 2023].
+- Mind maps are Obsidian canvases in `Maps/<project>/<name>.canvas`. Maps directly in `Maps/` belong to no project.
+
 ## Setup
 
 1. Register an app in Microsoft Entra (App registrations > New registration):

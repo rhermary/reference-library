@@ -322,6 +322,20 @@ export class Library {
     ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
   }
 
+  byCitekey(citekey: string): Article | undefined {
+    return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? LIMIT 1`, [citekey])[0];
+  }
+
+  /** Papers to suggest while typing a citation: citekeys starting with the text first, then papers already sorted. */
+  citeSearch(text: string, limit = 12): Article[] {
+    const q = text.replace(/[\\%_]/g, "\\$&");
+    return this.rows<Article>(
+      `${Library.SELECT} WHERE a.citekey LIKE ? ESCAPE '\\'
+        ORDER BY a.citekey LIKE ? ESCAPE '\\' DESC, a.read != 0 DESC, a.year DESC, a.citekey LIMIT ?`,
+      [`%${q}%`, `${q}%`, limit],
+    );
+  }
+
   hasCitekey(citekey: string): boolean {
     return this.value("SELECT 1 FROM articles WHERE citekey = ? LIMIT 1", [citekey]) !== undefined;
   }

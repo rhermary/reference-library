@@ -10,6 +10,10 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.32.0",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "dompurify": "^3.5.2",
     "idb-keyval": "^6.3.0",
     "marked": "^18.4.2",
