@@ -4,6 +4,7 @@ import { commit, pdfRoot, today } from "./app";
 import type { Article } from "./db";
 import { pdfFolderFor } from "./lookup";
 import * as drive from "./onedrive";
+import { classifyPdf } from "./pdfsource";
 
 export function pdfPathFor(a: Pick<Article, "citekey" | "venue" | "year">): string {
   return `${pdfFolderFor(a.venue, a.year, pdfRoot())}/${a.citekey}.pdf`;
@@ -15,7 +16,8 @@ export async function attachPdf(
   bytes: Uint8Array,
 ): Promise<string> {
   const path = pdfPathFor(a);
+  const source = await classifyPdf(bytes);
   await drive.upload(path, bytes);
-  await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today() });
+  await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today(), source: source.kind, detail: source.detail });
   return path;
 }

@@ -1,0 +1,31 @@
+{
+  "_comment": "How to tell where a PDF comes from, from the text of its first page. Shared by the app (src/pdfsource.ts) and tools/organise_pdfs.py. Regexes must work in both JavaScript and Python. 'official' marks are checked first, then 'submission'. An arXiv stamp makes the PDF an arXiv copy whatever else it says; the official mark, if any, is noted in the detail. {1}, {2}… in a label are replaced by the regex groups.",
+  "arxiv": "arXiv:(\\d{4}\\.\\d{4,5})(v\\d+)?\\s*\\[[A-Za-z.\\-]+\\]",
+  "official": [
+    ["This (CVPR|ICCV|WACV|ECCV|CVPRW?) ?(\\d{4})?[^.]{0,40} paper is the Open Access version, provided by the Computer Vision Foundation", "i", "{1} {2} (CVF Open Access)"],
+    ["Except for this watermark, it is identical to the (accepted|version)", "i", "CVF Open Access"],
+    ["Published as a conference paper at ICLR (\\d{4})", "i", "ICLR {1}"],
+    ["Conference on Neural Information Processing Systems \\(NeurIPS (\\d{4})\\)", "i", "NeurIPS {1}"],
+    ["Conference on Neural Information Processing Systems \\(NIPS (\\d{4})\\)", "i", "NeurIPS {1}"],
+    ["Proceedings of the \\d+ ?(st|nd|rd|th) International Conference on Machine Learning", "i", "ICML (PMLR)"],
+    ["Copyright © (\\d{4}),? Association for the Advancement of Artificial Intelligence", "i", "AAAI {1}"],
+    ["The Thirty-[A-Za-z]+ AAAI Conference on Artificial Intelligence \\(AAAI-(\\d\\d)\\)", "i", "AAAI 20{1}"],
+    ["International Joint Conference on Artificial Intelligence \\(IJCAI-(\\d\\d)\\)", "i", "IJCAI 20{1}"],
+    ["Conference on Robot Learning \\(CoRL (\\d{4})\\)", "i", "CoRL {1}"],
+    ["Proceedings of the VLDB Endowment,? Vol\\.? ?(\\d+)", "i", "PVLDB vol. {1}"],
+    ["Proceedings of Machine Learning Research", "i", "PMLR"],
+    ["ACM Reference Format", "i", "ACM"],
+    ["Contents lists available at ScienceDirect", "i", "Elsevier"],
+    ["Springer Nature Switzerland|© Springer", "i", "Springer"],
+    ["© ?\\d{4} IEEE|IEEE Xplore", "i", "IEEE"],
+    ["Published in Transactions on Machine Learning Research", "i", "TMLR"]
+  ],
+  "submission": [
+    ["Under review as a conference paper at ([A-Z]+ ?\\d{4})", "i", "Submission to {1}"],
+    ["Under review by the International Conference on Machine Learning", "i", "Submission to ICML"],
+    ["Submitted to (the )?(\\d+ ?(st|nd|rd|th) )?Conference on Neural Information Processing Systems", "i", "Submission to NeurIPS"],
+    ["Preprint\\. Under review", "i", "Preprint (under review)"],
+    ["Anonymous (Author|ICCV|CVPR|ECCV|WACV)", "i", "Anonymous submission"],
+    ["\\bpreprint\\b|under review|submitted to", "i", "Preprint"]
+  ]
+}

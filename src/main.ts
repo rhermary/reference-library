@@ -6,6 +6,7 @@ import { toBibtex } from "./lookup";
 import { getAppFolder, getMe } from "./onedrive";
 import { attachPdf } from "./pdf";
 import { shortVenue } from "./venues";
+import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
@@ -98,13 +99,21 @@ function refreshFilters() {
     .join("");
 }
 
+function pdfBadge(a: Article): string {
+  if (!a.pdf_path) return "";
+  const kind = a.pdf_source ?? "unchecked";
+  const label = { official: "Official", arxiv: "arXiv", submission: "Preprint", unknown: "PDF", unchecked: "PDF" }[kind] ?? "PDF";
+  const title = a.pdf_source_detail || (kind === "unchecked" ? "Source not checked yet" : SOURCE_LABELS[kind as SourceKind]);
+  return `<span class="badge ${esc(kind)}" title="${esc(title)}">${label}</span> `;
+}
+
 function card(a: Article, i: number): string {
   const projects = (a.projects ?? "").split(SEP).filter(Boolean);
   const tags = splitList(a.tags);
   return `
     <li data-i="${i}">
       <div class="title">${esc(a.title)}</div>
-      <div class="meta">${esc(a.authors)}${a.venue ? ` · <b>${esc(shortVenue(a.venue))}</b>` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
+      <div class="meta">${pdfBadge(a)}${esc(a.authors)}${a.venue ? ` · <b>${esc(shortVenue(a.venue))}</b>` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
       ${
         projects.length || tags.length
           ? `<div class="chips">${projects.map((p) => `<span class="chip project">${esc(p)}</span>`).join("")}${tags

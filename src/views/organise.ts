@@ -33,8 +33,15 @@ export async function openOrganise(): Promise<void> {
   planned = [];
   unmatched = [];
   let inPlace = 0;
+  const known: { citekey: string; title: string; path: string }[] = [];
+  let extra = 0;
   for (const file of files) {
     const base = file.name.replace(/\.pdf$/i, "").toLowerCase();
+    // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
+    if (/\.(official|arxiv|submission|unknown)(\.\d+)?$/.test(base)) {
+      extra++;
+      continue;
+    }
     const article = index.get(base);
     if (!article) {
       unmatched.push(file);
@@ -44,21 +51,23 @@ export async function openOrganise(): Promise<void> {
     if (target === file.path) {
       inPlace++;
       // Make sure the database knows where it is.
-      if (article.pdf_path !== target) {
-        await commit({ kind: "pdf", citekey: article.citekey, title: article.title, path: target, date: today() });
-      }
+      if (article.pdf_path !== target) known.push({ citekey: article.citekey, title: article.title, path: target });
     } else {
       planned.push({ file, article, target });
     }
   }
-  render(files.length, inPlace);
+  // One change for all of them: tens of thousands of PDFs must not mean tens of thousands of saves.
+  if (known.length) await commit({ kind: "pdfs", items: known, date: today() });
+  render(files.length, inPlace, extra);
 }
 
-function render(total: number, inPlace: number) {
+function render(total: number, inPlace: number, extra: number) {
   const el = $("organise");
   el.innerHTML = `
     <h2>Organise PDFs</h2>
-    <p class="muted">${total} PDFs found: ${inPlace} already in place, ${planned.length} to move, ${unmatched.length} not matched.</p>
+    <p class="muted">${total} PDFs found: ${inPlace} already in place, ${planned.length} to move, ${unmatched.length} not matched${
+      extra ? `, ${extra} extra copies (e.g. an arXiv version next to the official one)` : ""
+    }.</p>
     ${
       planned.length
         ? `<h3>Moves</h3>
@@ -126,7 +135,8 @@ function showMatches(i: number, text: string) {
   });
 }
 
-async function moveOne(file: drive.FileEntry, article: Article): Promise<void> {
+/** Move a PDF to its place; returns where it is now. */
+async function move(file: drive.FileEntry, article: Article): Promise<string> {
   const target = pdfPathFor(article);
   const folder = target.slice(0, target.lastIndexOf("/"));
   const name = target.slice(target.lastIndexOf("/") + 1);
@@ -136,7 +146,12 @@ async function moveOne(file: drive.FileEntry, article: Article): Promise<void> {
     // A file is already there: keep both, record the existing one.
     if (!String((err as Error).message).includes("(409)")) throw err;
   }
-  await commit({ kind: "pdf", citekey: article.citekey, title: article.title, path: target, date: today() });
+  return target;
+}
+
+async function moveOne(file: drive.FileEntry, article: Article): Promise<void> {
+  const path = await move(file, article);
+  await commit({ kind: "pdf", citekey: article.citekey, title: article.title, path, date: today() });
   app.refresh();
 }
 
@@ -145,15 +160,23 @@ async function runMoves(button: HTMLButtonElement) {
   const progress = $("org-progress");
   let done = 0;
   const failed: string[] = [];
+  let batch: { citekey: string; title: string; path: string }[] = [];
+  const flush = async () => {
+    if (batch.length) await commit({ kind: "pdfs", items: batch, date: today() });
+    batch = [];
+  };
   for (const p of planned) {
     try {
-      await moveOne(p.file, p.article);
+      batch.push({ citekey: p.article.citekey, title: p.article.title, path: await move(p.file, p.article) });
     } catch (err) {
       failed.push(`${p.file.path}: ${(err as Error).message}`);
     }
     done++;
+    if (batch.length >= 50) await flush();
     progress.textContent = `${done} / ${planned.length} moved${failed.length ? `, ${failed.length} failed` : ""}…`;
   }
+  await flush();
+  app.refresh();
   progress.innerHTML = `Done. ${done - failed.length} moved.${
     failed.length ? `<br>Failed:<br>${failed.map(esc).join("<br>")}` : ""
   }`;

@@ -10,13 +10,23 @@ export interface Filters {
   venue: string | null;
   year: number | null;
   tag: string | null;
+  pdf: string | null;
 }
 
-export const filters: Filters = { read: null, project: null, venue: null, year: null, tag: null };
+export const filters: Filters = { read: null, project: null, venue: null, year: null, tag: null, pdf: null };
 
 type Key = keyof Filters;
 
-const LABELS: Record<Key, string> = { read: "Status", project: "Projects", venue: "Venues", year: "Years", tag: "Tags" };
+const LABELS: Record<Key, string> = { read: "Status", project: "Projects", pdf: "My PDF", venue: "Venues", year: "Years", tag: "Tags" };
+const PDF_LABELS: Record<string, string> = {
+  official: "Official version",
+  arxiv: "arXiv copy",
+  submission: "Preprint / submission",
+  unknown: "Unknown source",
+  unchecked: "Not checked yet",
+  none: "No PDF",
+};
+const PDF_ORDER = Object.keys(PDF_LABELS);
 /** How many entries a section shows before "Show all". */
 const SHORT = 10;
 const expanded = new Set<Key>();
@@ -84,6 +94,11 @@ export function renderSidebar(): void {
     `<button class="done" data-done>Show papers</button>` +
     section("read", statuses, (f) => meaning.get(f.value) ?? f.value) +
     section("project", l.projects().map((p) => ({ value: p.name, count: p.count }))) +
+    section(
+      "pdf",
+      l.pdfSources().sort((a, b) => PDF_ORDER.indexOf(a.value) - PDF_ORDER.indexOf(b.value)),
+      (f) => PDF_LABELS[f.value] ?? f.value,
+    ) +
     section("venue", l.venues()) +
     section("year", l.years()) +
     section("tag", tags);
@@ -105,7 +120,7 @@ export function renderSidebar(): void {
     .filter((k) => filters[k] !== null)
     .map((k) => {
       const v = String(filters[k]);
-      const text = k === "read" ? meaning.get(v) ?? v : v;
+      const text = k === "read" ? meaning.get(v) ?? v : k === "pdf" ? PDF_LABELS[v] ?? v : v;
       return `<button class="chip on" data-k="${k}">${LABELS[k]}: ${esc(text)} ✕</button>`;
     })
     .join("");

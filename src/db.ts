@@ -30,6 +30,9 @@ export interface Article {
   tags: string | null;
   filename: string | null;
   pdf_path: string | null;
+  /** official | arxiv | submission | unknown, or null when not checked. */
+  pdf_source: string | null;
+  pdf_source_detail: string | null;
   /** Project names, joined with "\u001f". */
   projects: string | null;
 }
@@ -68,7 +71,8 @@ export type Change =
   | { kind: "status"; citekey: string; title: string; read: number }
   | { kind: "tags"; citekey: string; title: string; tags: string[] }
   | { kind: "add"; article: NewArticle; date: string }
-  | { kind: "pdf"; citekey: string; title: string; path: string; date: string }
+  | { kind: "pdf"; citekey: string; title: string; path: string; date: string; source?: string; detail?: string }
+  | { kind: "pdfs"; items: { citekey: string; title: string; path: string; source?: string; detail?: string }[]; date: string }
   | { kind: "project"; name: string }
   | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
 
@@ -80,6 +84,8 @@ export interface SearchOptions {
   venue?: string | null;
   year?: number | null;
   tag?: string | null;
+  /** official | arxiv | submission | unknown | none (no PDF) */
+  pdf?: string | null;
   limit?: number;
 }
 
@@ -136,6 +142,11 @@ export class Library {
         citekey TEXT, title TEXT, project_id INTEGER REFERENCES projects(id),
         PRIMARY KEY(citekey, title, project_id));
     `);
+    // Columns added after the table was first created.
+    const cols = new Set(this.rows<{ name: string }>("PRAGMA table_info(pdf_files)").map((c) => c.name));
+    for (const col of ["source", "source_detail"]) {
+      if (!cols.has(col)) this.db.run(`ALTER TABLE pdf_files ADD COLUMN ${col} TEXT`);
+    }
   }
 
   private rows<T>(sql: string, params: SqlValue[] = []): T[] {
@@ -182,6 +193,7 @@ export class Library {
   private static SELECT = `
     SELECT a.citekey, a.title, a.authors, a.venue, a.year, a.read, a.link,
            a.PDF_link AS pdf_link, a.tags, f.name AS filename, pf.path AS pdf_path,
+           pf.source AS pdf_source, pf.source_detail AS pdf_source_detail,
            (SELECT group_concat(p.name, char(31)) FROM article_projects ap
               JOIN projects p ON p.id = ap.project_id
              WHERE ap.citekey = a.citekey AND ap.title = a.title) AS projects
@@ -211,7 +223,16 @@ export class Library {
     return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value));
   }
 
-  private where({ text = "", read = null, project = null, venue = null, year = null, tag = null }: SearchOptions): [string, SqlValue[]] {
+  /** PDFs by source, for the sidebar. */
+  pdfSources(): Facet[] {
+    return this.rows<Facet>(
+      `SELECT CASE WHEN pf.path IS NULL THEN 'none' ELSE COALESCE(pf.source, 'unchecked') END AS value, COUNT(*) AS count
+         FROM articles a LEFT JOIN pdf_files pf ON pf.citekey = a.citekey AND pf.title = a.title
+        GROUP BY 1`,
+    );
+  }
+
+  private where({ text = "", read = null, project = null, venue = null, year = null, tag = null, pdf = null }: SearchOptions): [string, SqlValue[]] {
     const where: string[] = [];
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
@@ -235,6 +256,11 @@ export class Library {
       // Tags are stored "a, b, c" (older rows may use ";").
       where.push("(',' || replace(replace(a.tags, ';', ','), ', ', ',') || ',') LIKE ?");
       params.push(`%,${tag},%`);
+    }
+    if (pdf) {
+      const sub = "(SELECT CASE WHEN pf.path IS NULL THEN 'none' ELSE COALESCE(pf.source, 'unchecked') END FROM pdf_files pf WHERE pf.citekey = a.citekey AND pf.title = a.title)";
+      where.push(`COALESCE(${sub}, 'none') = ?`);
+      params.push(pdf);
     }
     if (project) {
       where.push(`EXISTS (SELECT 1 FROM article_projects ap JOIN projects p ON p.id = ap.project_id
@@ -329,12 +355,12 @@ export class Library {
         break;
       }
       case "pdf":
-        this.db.run("INSERT OR REPLACE INTO pdf_files (citekey, title, path, added) VALUES (?, ?, ?, ?)", [
-          change.citekey,
-          change.title,
-          change.path,
-          change.date,
-        ]);
+        this.setPdf(change, change.date);
+        break;
+      case "pdfs":
+        this.db.run("BEGIN");
+        for (const item of change.items) this.setPdf(item, change.date);
+        this.db.run("COMMIT");
         break;
       case "project":
         this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.name]);
@@ -356,6 +382,17 @@ export class Library {
         }
         break;
     }
+  }
+
+  /** Record where a paper's PDF is. A known source is kept if the new record doesn't have one. */
+  private setPdf(p: { citekey: string; title: string; path: string; source?: string; detail?: string }, date: string) {
+    this.db.run(
+      `INSERT INTO pdf_files (citekey, title, path, added, source, source_detail) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(citekey, title) DO UPDATE SET path = excluded.path,
+         source = COALESCE(excluded.source, pdf_files.source),
+         source_detail = COALESCE(excluded.source_detail, pdf_files.source_detail)`,
+      [p.citekey, p.title, p.path, date, p.source ?? null, p.detail ?? null],
+    );
   }
 
   export(): Uint8Array {

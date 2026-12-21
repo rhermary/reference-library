@@ -29,3 +29,18 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 Push to `main`. The GitHub Actions workflow builds and publishes to GitHub Pages.
 The client ID is set in the workflow (it is public); a repository variable `MS_CLIENT_ID`
 overrides it. Set Pages to deploy from *GitHub Actions*.
+
+## Organising a local PDF folder before upload
+
+`tools/organise_pdfs.py` files every PDF as `<VENUE>-<YEAR>/<citekey>.pdf`, labels it
+(official / arXiv / preprint-submission / unknown, from the text of page 1) and records it
+in the database. It only shows the plan unless you pass `--apply`.
+
+```
+pip install pypdf
+python3 tools/organise_pdfs.py --root ~/References-Scratch --db ~/References-Scratch/overview.sqlite
+python3 tools/organise_pdfs.py --root ~/References-Scratch --db ~/References-Scratch/overview.sqlite --apply
+```
+
+Extra copies of a paper are kept next to the main one as `<citekey>.<source>.pdf`.
+Venue names and source rules are in `shared/`, used by both the script and the app.
