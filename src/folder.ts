@@ -116,9 +116,11 @@ export async function getItem(path: string): Promise<DriveItem> {
   return describe(path, await fileHandle(path));
 }
 
-export async function downloadById(id: string): Promise<Uint8Array> {
+export async function downloadById(id: string, check?: (bytes: Uint8Array) => void): Promise<Uint8Array> {
   const f = await (await fileHandle(id)).getFile();
-  return new Uint8Array(await f.arrayBuffer());
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  check?.(bytes);
+  return bytes;
 }
 
 export async function upload(path: string, bytes: Uint8Array, ifMatch?: string): Promise<DriveItem> {

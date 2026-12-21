@@ -3,7 +3,7 @@
 import * as folder from "./folder";
 import * as onedrive from "./onedrive";
 
-export { ConflictError, type DriveItem, type FileEntry } from "./onedrive";
+export { ConflictError, openInOneDrive, type DriveItem, type FileEntry } from "./onedrive";
 
 type Backend = Pick<typeof onedrive, "getItem" | "downloadById" | "upload" | "moveItem" | "listPdfs" | "listFolder">;
 

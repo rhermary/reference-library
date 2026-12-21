@@ -3,6 +3,7 @@
 import { getToken } from "./auth";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
+const GRAPH_BETA = "https://graph.microsoft.com/beta";
 /** Graph limits simple uploads to 4 MB; bigger files need an upload session. */
 const SIMPLE_UPLOAD_LIMIT = 4 * 1024 * 1024;
 /** Upload session chunks must be multiples of 320 KiB. 32 x 320 KiB = 10 MiB. */
@@ -15,6 +16,16 @@ export interface DriveItem {
   size: number;
   lastModifiedDateTime: string;
   webUrl: string;
+}
+
+/**
+ * Link that opens an item on the OneDrive website. Personal accounts can get a webUrl on
+ * microsoftpersonalcontent.com, an API host that only shows "Access token is empty" in a tab.
+ */
+export function openInOneDrive(item: Pick<DriveItem, "id" | "webUrl">): string {
+  if (!item.webUrl || !new URL(item.webUrl).hostname.endsWith("microsoftpersonalcontent.com")) return item.webUrl;
+  const cid = item.id.split("!")[0];
+  return `https://onedrive.live.com/?${new URLSearchParams({ id: item.id, cid })}`;
 }
 
 /** Raised when the file changed on OneDrive since we opened it. */
@@ -80,6 +91,8 @@ export async function download(path: string): Promise<{ item: DriveItem; bytes: 
 type Route = { name: string; run: (id: string) => Promise<Response> };
 
 const ROUTES: Route[] = [
+  // contentStream sends the bytes without a redirect, but is only documented on Graph's beta endpoint.
+  { name: "contentStream-beta", run: (id) => graph(`${GRAPH_BETA}/me/drive/items/${id}/contentStream`) },
   { name: "contentStream", run: (id) => graph(`${GRAPH}/me/drive/items/${id}/contentStream`) },
   {
     name: "downloadUrl",
@@ -104,19 +117,26 @@ const ROUTES: Route[] = [
 const ROUTE_KEY = "reference-library:download-route";
 
 async function downloadUrl(id: string): Promise<string> {
-  const res = await graph(`${GRAPH}/me/drive/items/${id}?$select=id,@microsoft.graph.downloadUrl`);
-  const url = (await res.json())["@microsoft.graph.downloadUrl"];
+  const key = "@microsoft.graph.downloadUrl";
+  const item = `${GRAPH}/me/drive/items/${id}`;
+  // The property can be missing when selected by name, so fall back to the full item.
+  const url =
+    (await (await graph(`${item}?$select=id,${key}`)).json())[key] ?? (await (await graph(item)).json())[key];
   if (!url) throw new Error("no download URL returned");
   return url;
 }
 
 async function fetchOk(url: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
   return res;
 }
 
-export async function downloadById(id: string): Promise<Uint8Array> {
+/**
+ * Download by item id. `check` throws when the bytes can't be the file (a route may
+ * answer 200 with an error page or nothing); that route is skipped and the next one tried.
+ */
+export async function downloadById(id: string, check?: (bytes: Uint8Array) => void): Promise<Uint8Array> {
   const preferred = localStorage.getItem(ROUTE_KEY);
   const routes = [...ROUTES].sort((a, b) => Number(b.name === preferred) - Number(a.name === preferred));
   const failures: string[] = [];
@@ -124,6 +144,7 @@ export async function downloadById(id: string): Promise<Uint8Array> {
     try {
       const res = await route.run(id);
       const bytes = new Uint8Array(await res.arrayBuffer());
+      check?.(bytes);
       localStorage.setItem(ROUTE_KEY, route.name);
       return bytes;
     } catch (err) {
