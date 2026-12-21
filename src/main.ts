@@ -112,16 +112,10 @@ function card(a: Article, i: number): string {
   const tags = splitList(a.tags);
   return `
     <li data-i="${i}" data-status="${a.read}">
-      <div class="title">${esc(a.title)}</div>
-      <div class="meta">${pdfBadge(a)}${esc(a.authors)}${a.venue ? ` · <b>${esc(shortVenue(a.venue))}</b>` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
-      ${
-        projects.length || tags.length
-          ? `<div class="chips">${projects.map((p) => `<span class="chip project">${esc(p)}</span>`).join("")}${tags
-              .map((t) => `<span class="chip">${esc(t)}</span>`)
-              .join("")}</div>`
-          : ""
-      }
+      <button class="title" data-act="expand" aria-expanded="false" title="${esc(a.title)}"><span data-act="expand">${esc(a.title)}</span></button>
+      <div class="meta">${pdfBadge(a)}<span class="authors">${esc(a.authors)}</span><span>${a.venue ? `<b>${esc(shortVenue(a.venue))}</b> ` : ""}${a.year ?? ""}</span><code>${esc(a.citekey)}</code></div>
       <div class="actions">
+        <div class="group">
         <select data-act="status" aria-label="Reading status">${statusOptions(a.read, false)}</select>
         ${
           a.pdf_path
@@ -131,9 +125,15 @@ function card(a: Article, i: number): string {
               : ""
         }
         <button class="small ghost" data-act="edit">Edit</button>
-        <button class="small ghost" data-act="bib">Copy BibTeX</button>
+        </div>
+        <div class="group links">
+        <button class="small ghost" data-act="bib"><span class="wide" data-act="bib">Copy </span>BibTeX</button>
         ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Paper page</a>` : ""}
         ${a.pdf_link ? `<a href="${esc(a.pdf_link)}" target="_blank" rel="noopener">Online PDF</a>` : ""}
+        <div class="chips">${projects.map((p) => `<span class="chip project">${esc(p)}</span>`).join("")}${tags
+          .map((t) => `<span class="chip">${esc(t)}</span>`)
+          .join("")}</div>
+        </div>
       </div>
       <div class="editor" hidden></div>
     </li>`;
@@ -158,10 +158,17 @@ function rerender(li: HTMLElement) {
   refreshFilters();
 }
 
+/** Cards all have the same height; expanding one shows its full title, authors and tags. */
+function expand(li: HTMLElement, on: boolean) {
+  li.classList.toggle("open", on);
+  li.querySelector(".title")!.setAttribute("aria-expanded", String(on));
+}
+
 function openEditor(li: HTMLElement, a: Article) {
   const box = li.querySelector<HTMLElement>(".editor")!;
   if (!box.hidden) {
     box.hidden = true;
+    expand(li, false);
     return;
   }
   const mine = new Set((a.projects ?? "").split(SEP).filter(Boolean));
@@ -182,6 +189,7 @@ function openEditor(li: HTMLElement, a: Article) {
     }
     <div class="row"><button class="small" data-act="save-edit">Save</button></div>`;
   box.hidden = false;
+  expand(li, true);
 }
 
 async function saveEditor(li: HTMLElement, a: Article) {
@@ -213,13 +221,14 @@ $("results").addEventListener("click", async (e) => {
   const a = rows[Number(li.dataset.i)];
   // The viewer (pdf.js) is loaded on first use to keep startup fast.
   if (act === "open" && a.pdf_path) void import("./viewer").then((v) => v.openViewer(a.pdf_path!, a.title));
+  if (act === "expand") expand(li, !li.classList.contains("open"));
   if (act === "edit") openEditor(li, a);
   if (act === "save-edit") await saveEditor(li, a);
   if (act === "bib") {
     await navigator.clipboard.writeText(
       toBibtex({ ...a, authors: splitList(a.authors), venue: a.venue ?? "", year: a.year ?? "", link: a.link ?? "" }),
     );
-    target.textContent = "Copied";
+    target.closest("button")!.textContent = "Copied";
   }
 });
 
