@@ -111,7 +111,7 @@ function card(a: Article, i: number): string {
   const projects = (a.projects ?? "").split(SEP).filter(Boolean);
   const tags = splitList(a.tags);
   return `
-    <li data-i="${i}">
+    <li data-i="${i}" data-status="${a.read}">
       <div class="title">${esc(a.title)}</div>
       <div class="meta">${pdfBadge(a)}${esc(a.authors)}${a.venue ? ` · <b>${esc(shortVenue(a.venue))}</b>` : ""}${a.year ? ` ${a.year}` : ""} · <code>${esc(a.citekey)}</code></div>
       ${
@@ -122,7 +122,7 @@ function card(a: Article, i: number): string {
           : ""
       }
       <div class="actions">
-        <select data-act="status">${statusOptions(a.read, false)}</select>
+        <select data-act="status" aria-label="Reading status">${statusOptions(a.read, false)}</select>
         ${
           a.pdf_path
             ? `<button class="small" data-act="open">Open my PDF</button>`
@@ -229,6 +229,7 @@ $("results").addEventListener("change", async (e) => {
   if (!li) return;
   const a = rows[Number(li.dataset.i)];
   if (target.dataset.act === "status") {
+    li.dataset.status = target.value; // sets the card colour
     await commit({ kind: "status", citekey: a.citekey, title: a.title, read: Number(target.value) });
     refreshFilters();
   }

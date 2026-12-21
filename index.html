@@ -4,15 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#1f2937" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14232f" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Reference Library</title>
   </head>
   <body>
     <header class="bar">
-      <h1>Reference Library</h1>
+      <h1>
+        <picture class="logo">
+          <source srcset="/logo-dark.svg" media="(prefers-color-scheme: dark)" />
+          <img src="/logo-light.svg" alt="Reference Library" />
+        </picture>
+        <img class="icon" src="/icon.svg" alt="Reference Library" />
+      </h1>
       <span id="sync" class="sync" hidden></span>
-      <button id="save" hidden>Save now</button>
-      <button id="add-btn" hidden>+ Add paper</button>
+      <button id="save" hidden>Save<span class="wide"> now</span></button>
+      <button id="add-btn" hidden>+ Add<span class="wide"> paper</span></button>
       <button id="tools-btn" class="ghost" hidden title="Tools">☰</button>
       <button id="settings-btn" class="ghost" title="Settings">⚙</button>
     </header>
