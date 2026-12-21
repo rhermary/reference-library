@@ -13,6 +13,10 @@ import { Store, type SyncState } from "./store";
 import { openAdd } from "./views/add";
 import { openImport } from "./views/importcsv";
 import { openOrganise } from "./views/organise";
+import { noteIndex, syncNotes } from "./notes";
+
+// Text search also looks inside notes (kept on this device after each sync).
+Library.noteText = (k) => noteIndex.get(k);
 
 app.settings = loadSettings();
 let signedIn = false;
@@ -49,6 +53,7 @@ $("settings-btn").onclick = () => {
 };
 $("tools-btn").onclick = () => togglePanel("tools");
 $("add-btn").onclick = () => openAdd();
+$("maps-btn").onclick = () => void import("./maps").then((m) => m.openMaps());
 $("organise-btn").onclick = () => void openOrganise();
 $("import-btn").onclick = () => openImport();
 
@@ -272,9 +277,14 @@ function showLibrary() {
   $("welcome").hidden = true;
   $("tools-btn").hidden = false;
   $("add-btn").hidden = false;
+  $("maps-btn").hidden = !online();
   $("organise-btn").hidden = !online();
   setStatus(`${lib().total().toLocaleString()} references`);
   app.refresh();
+  if (online())
+    void syncNotes()
+      .then(() => app.refresh())
+      .catch(() => undefined);
 }
 
 // Local-file mode: no OneDrive, useful for trying the app out.

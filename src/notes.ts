@@ -12,6 +12,43 @@ const ANNOTATIONS = "## Annotations";
 
 export const notePath = (citekey: string) => `${NOTES_FOLDER}/${citekey}.md`;
 
+/** Text of every note, by citekey, for search. Filled by syncNotes() and kept up to date on load/save. */
+export const noteIndex = new Map<string, string>();
+const keyOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
+const INDEX_KEY = "notes:index";
+
+/**
+ * Bring every note into this device's cache (only the ones that changed), so they
+ * can be searched, also offline. Returns how many notes there are.
+ */
+export async function syncNotes(): Promise<number> {
+  const cached = (await get<Record<string, { modified: string; text: string }>>(INDEX_KEY)) ?? {};
+  for (const [path, v] of Object.entries(cached)) noteIndex.set(keyOf(path), v.text);
+  let files: Awaited<ReturnType<typeof drive.listFolder>>;
+  try {
+    files = (await drive.listFolder(NOTES_FOLDER)).filter((f) => f.name.endsWith(".md"));
+  } catch {
+    return noteIndex.size;
+  }
+  const next: typeof cached = {};
+  for (const f of files) {
+    const old = cached[f.path];
+    if (old && old.modified === f.lastModified) {
+      next[f.path] = old;
+      continue;
+    }
+    try {
+      const text = new TextDecoder().decode(await drive.downloadById(f.id));
+      next[f.path] = { modified: f.lastModified, text };
+      noteIndex.set(keyOf(f.path), text);
+    } catch {
+      if (old) next[f.path] = old;
+    }
+  }
+  await set(INDEX_KEY, next);
+  return files.length;
+}
+
 export interface Note {
   path: string;
   text: string;
@@ -52,6 +89,7 @@ export async function loadNote(a: Article): Promise<Note> {
     const text = new TextDecoder().decode(await drive.downloadById(item.id));
     const note = { path, text, eTag: item.eTag };
     await set(cacheKey(path), note);
+    noteIndex.set(a.citekey, text);
     return note;
   } catch {
     // Offline or not signed in: work on the copy kept on this device.
@@ -65,6 +103,7 @@ export async function loadNote(a: Article): Promise<Note> {
  * another device), throws drive.ConflictError so the caller can ask what to do.
  */
 export async function saveNote(note: Note, force = false): Promise<Note> {
+  noteIndex.set(keyOf(note.path), note.text);
   const bytes = new TextEncoder().encode(note.text);
   try {
     const item = await drive.upload(note.path, bytes, force || !note.eTag ? undefined : note.eTag);

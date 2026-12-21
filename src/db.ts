@@ -132,6 +132,9 @@ export function splitList(value: string | null | undefined): string[] {
 export class Library {
   private constructor(private db: Database) {}
 
+  /** Looks up a paper's note text; set by the notes module. */
+  static noteText: (citekey: string) => string | undefined = () => undefined;
+
   static async open(bytes: Uint8Array): Promise<Library> {
     const SQL = await sqlJs();
     const db = new SQL.Database(bytes);
@@ -145,6 +148,10 @@ export class Library {
     lib.ensureSchema();
     // short_venue(venue) is used to group and filter by venue acronym.
     db.create_function("short_venue", (v: string | null) => shortVenue(v));
+    // note_has(citekey, word): whether the paper's note contains the word (notes live in OneDrive, not in the DB).
+    db.create_function("note_has", (key: string, word: string) =>
+      Library.noteText(key)?.toLowerCase().includes(String(word).toLowerCase()) ? 1 : 0,
+    );
     return lib;
   }
 
@@ -257,9 +264,11 @@ export class Library {
     const where: string[] = [];
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
-      where.push("(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ?)");
+      where.push(`(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ?
+        OR note_has(a.citekey, ?)
+        OR EXISTS (SELECT 1 FROM highlights h WHERE h.citekey = a.citekey AND h.title = a.title AND (h.text LIKE ? OR h.comment LIKE ?)))`);
       const like = `%${word}%`;
-      params.push(like, like, like, like, like);
+      params.push(like, like, like, like, like, word, like, like);
     }
     if (read !== null) {
       where.push("a.read = ?");

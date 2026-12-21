@@ -209,3 +209,50 @@ button.link.danger { color: var(--danger); }
   body.panel-open #reader-panel { position: absolute; inset: 3rem 0 0 0; width: auto; border-left: none; z-index: 3; }
   .viewer-body { position: relative; }
 }
+
+/* Mind maps */
+#maps { position: fixed; inset: 0; z-index: 10; background: var(--page); display: flex; flex-direction: column; }
+#maps-title { flex: 1; font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maps-tools { align-items: center; gap: .35rem; flex-wrap: wrap; }
+#maps-tools select { width: auto; margin: 0; padding: .3rem .4rem; }
+#maps-body { flex: 1; position: relative; min-height: 0; }
+.map-list { max-width: 640px; margin: 1.5rem auto; padding: 0 1rem; }
+.map-list ul { list-style: none; padding: 0; }
+.map-list li { margin-bottom: .4rem; }
+#map-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; outline: none;
+  background-color: var(--page); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; }
+#map-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#map-edges path { fill: none; stroke-width: 2; }
+#map-edges path.hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+#map-edges .edge.selected path:not(.hit) { stroke-width: 4; }
+#map-edges path.drawing { stroke: var(--accent); stroke-dasharray: 6 4; }
+#map-edges text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(--page); stroke-width: 4px; text-anchor: middle; }
+#map-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#map-world .node { position: absolute; border-radius: 10px; background: var(--surface); border: 2px solid var(--node, var(--line));
+  box-shadow: 0 1px 3px rgba(0,0,0,.12); cursor: grab; user-select: none; -webkit-user-select: none; }
+#map-world .node.selected { outline: 3px solid var(--accent); outline-offset: 2px; }
+#map-world .node.group { background: color-mix(in srgb, var(--node, var(--accent)) 7%, transparent); border-style: dashed; box-shadow: none; }
+#map-world .group-label { position: absolute; top: -1.7rem; left: 0; font-weight: 600; font-size: 14px; color: var(--muted); }
+#map-world .text { padding: .6rem .7rem; font-size: 14px; line-height: 1.4; overflow: hidden; height: 100%; }
+#map-world .paper { padding: .55rem .7rem; height: 100%; overflow: hidden; border-left: 6px solid var(--edge, var(--line)); border-radius: 8px; }
+#map-world .paper .title { font-size: 14px; }
+#map-world .paper .meta { font-size: 12px; margin: .25rem 0 0; }
+#map-world .paper[data-status="-1"] { --edge: var(--edge-to-read); }
+#map-world .paper[data-status="1"] { --edge: var(--edge-read); }
+#map-world .paper[data-status="2"] { --edge: var(--edge-diagonal); }
+#map-world .handle { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--accent);
+  border: 2px solid var(--surface); opacity: 0; cursor: crosshair; }
+#map-world .node:hover .handle, #map-world .node.selected .handle { opacity: 1; }
+#map-world .handle.top { top: -8px; left: calc(50% - 7px); }
+#map-world .handle.bottom { bottom: -8px; left: calc(50% - 7px); }
+#map-world .handle.left { left: -8px; top: calc(50% - 7px); }
+#map-world .handle.right { right: -8px; top: calc(50% - 7px); }
+#map-world .resize { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--control) 50%); border-bottom-right-radius: 8px; opacity: 0; }
+#map-world .node:hover .resize, #map-world .node.selected .resize { opacity: .6; }
+#map-world .node-edit { position: absolute; inset: 0; width: 100%; height: 100%; font: 14px/1.4 inherit; padding: .6rem .7rem;
+  border: none; border-radius: 8px; background: var(--surface); color: var(--text); resize: none; z-index: 2; }
+.floating { position: absolute; z-index: 5; top: .8rem; left: 50%; transform: translateX(-50%); width: min(520px, 92vw); }
+#map-search { padding: .7rem; }
+#map-search input { margin: 0 0 .4rem; }
+@media (hover: none) { #map-world .handle, #map-world .resize { opacity: .8; } }

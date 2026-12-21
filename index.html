@@ -22,6 +22,7 @@
       </h1>
       <span id="sync" class="sync" hidden></span>
       <button id="save" hidden>Save<span class="wide"> now</span></button>
+      <button id="maps-btn" class="ghost" hidden>Maps</button>
       <button id="add-btn" hidden>+ Add<span class="wide"> paper</span></button>
       <button id="tools-btn" class="ghost" hidden title="Tools">☰</button>
       <button id="settings-btn" class="ghost" title="Settings">⚙</button>
@@ -89,6 +90,27 @@
         <div id="viewer-pages"></div>
         <aside id="reader-panel"></aside>
       </div>
+    </div>
+
+    <div id="maps" hidden>
+      <div class="viewer-bar">
+        <button id="maps-back" class="ghost small">‹ Maps</button>
+        <span id="maps-title"></span>
+        <span id="maps-tools" class="row" hidden>
+          <button id="map-add-paper" class="small">+ Paper</button>
+          <button id="map-add-text" class="ghost small">+ Card</button>
+          <button id="map-add-group" class="ghost small">+ Group</button>
+          <select id="map-color" class="small" hidden title="Colour">
+            <option value="">Colour…</option><option value="1">Red</option><option value="2">Orange</option><option value="3">Yellow</option>
+            <option value="4">Green</option><option value="5">Blue</option><option value="6">Purple</option>
+          </select>
+          <button id="map-delete" class="ghost small danger" hidden title="Delete">🗑</button>
+          <button id="map-fit" class="ghost small" title="Show everything">⤢</button>
+          <span id="map-state" class="muted small"></span>
+        </span>
+        <button id="maps-close" class="ghost small">✕</button>
+      </div>
+      <div id="maps-body"></div>
     </div>
 
     <datalist id="tag-list"></datalist>
