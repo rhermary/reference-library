@@ -7,12 +7,14 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 ## How it works
 
 - **Sign-in:** Microsoft (MSAL, auth code + PKCE), work/school or personal accounts.
-- **Storage:** the database is read and written in OneDrive through Microsoft Graph.
-- **Database:** SQLite runs in the browser (sql.js / WebAssembly).
-- **Offline cache:** the last copy is cached in IndexedDB with its eTag, so reopening
-  doesn't re-download it. Unsaved changes are stored locally too.
+- **Storage:** files are read and written in OneDrive through Microsoft Graph.
+- **Database:** SQLite runs in the browser (sql.js / WebAssembly). The app only reads
+  `database.sqlite`. It is cached in the browser and downloaded again only when you replace it.
+- **Your changes:** statuses, tags, projects, highlights, PDF records and added papers are saved in
+  `database.changes.json`, next to the database, and applied on top of it when the app opens.
+  Unsaved changes are stored locally too.
 - **Safe saves:** uploads use `If-Match`. If another device saved in the meantime,
-  the app downloads that version, re-applies your changes on top, and saves again.
+  the app downloads its changes, adds yours on top, and saves again.
 
 ## Setup
 
@@ -45,3 +47,16 @@ python3 tools/organise_pdfs.py --root ~/References-Scratch --db ~/References-Scr
 
 Extra copies of a paper are kept next to the main one as `<citekey>.<source>.pdf`.
 Venue names and source rules are in `shared/`, used by both the script and the app.
+
+## Getting your changes into the database file
+
+Python tools that read `database.sqlite` directly don't see changes made in the app. Merge them in with:
+
+```
+python3 tools/merge_changes.py --db database.sqlite --changes database.changes.json
+python3 tools/merge_changes.py --db database.sqlite --changes database.changes.json --gzip
+```
+
+The database is backed up first. `--gzip` also writes `database.sqlite.gz`, about a third of the size.
+Upload either one: the app opens the newer of the two. Leave `database.changes.json` on OneDrive;
+applying it again changes nothing. (**Tools > Download a copy of the database** also gives a merged file.)

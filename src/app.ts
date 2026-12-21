@@ -12,7 +12,7 @@ export const app = {
   refresh: () => {},
 };
 
-/** The open database. The store may swap it for a newer copy after a save conflict. */
+/** The open database, with the app's changes applied. */
 export function lib(): Library {
   const l = app.store?.library ?? app.localLibrary;
   if (!l) throw new Error("No database open");
