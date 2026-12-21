@@ -34,7 +34,7 @@ database.sqlite   database.changes.json   PDFs/   Notes/   Maps/
 
 Everything is saved in that folder and nowhere else. It is not synced with OneDrive: copy
 `database.changes.json`, `Notes/` and `Maps/` back yourself if you want the changes there.
-Safari and Firefox don't let web apps write to a folder.
+Brave needs `brave://flags/#file-system-access-api` turned on. Safari and Firefox don't let web apps write to a folder.
 
 After the first visit the app itself also opens without internet, so a local folder works fully offline.
 
