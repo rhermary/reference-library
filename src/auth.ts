@@ -53,7 +53,10 @@ export async function getToken(): Promise<string> {
   const account = msal.getActiveAccount();
   if (!account) throw new Error("Not signed in");
   try {
-    const res = await msal.acquireTokenSilent({ scopes: SCOPES, account });
+    let res = await msal.acquireTokenSilent({ scopes: SCOPES, account });
+    // MSAL reports success with an empty token when Microsoft's answer had none.
+    if (!res.accessToken) res = await msal.acquireTokenSilent({ scopes: SCOPES, account, forceRefresh: true });
+    if (!res.accessToken) throw new Error("Microsoft returned no OneDrive access token. Sign out in Settings, then sign in again.");
     return res.accessToken;
   } catch (err) {
     if (err instanceof InteractionRequiredAuthError) {

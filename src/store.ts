@@ -89,7 +89,16 @@ export class Store {
 
   private async loadChanges(): Promise<void> {
     const item = await drive.getItemOrNull(this.changesFile);
-    this.saved = item ? decodeChanges(await drive.downloadById(item.id), this.changesFile) : [];
+    let saved: Change[] = [];
+    if (item) {
+      const check = (bytes: Uint8Array) => void (saved = decodeChanges(bytes, this.changesFile));
+      try {
+        await drive.downloadById(item.id, check);
+      } catch (err) {
+        throw new Error(`${(err as Error).message} | Size on OneDrive: ${item.size} bytes. Nothing was overwritten.`);
+      }
+    }
+    this.saved = saved;
     this.eTag = item?.eTag;
   }
 

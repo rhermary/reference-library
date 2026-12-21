@@ -39,7 +39,7 @@ async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: str
   const item = await drive.getItem(path);
   const key = `pdf:${item.id}`;
   const cached = await get<{ eTag: string; bytes: Uint8Array }>(key);
-  if (cached && cached.eTag === item.eTag) return { bytes: cached.bytes, webUrl: item.webUrl };
+  if (cached && cached.eTag === item.eTag) return { bytes: cached.bytes, webUrl: drive.openInOneDrive(item) };
 
   const bytes = await drive.downloadById(item.id);
   await set(key, { eTag: item.eTag, bytes });
@@ -48,7 +48,7 @@ async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: str
   list.unshift(key);
   for (const old of list.splice(CACHE_MAX)) await del(old);
   await set(CACHE_LIST, list);
-  return { bytes, webUrl: item.webUrl };
+  return { bytes, webUrl: drive.openInOneDrive(item) };
 }
 
 export function showViewer(title: string): void {

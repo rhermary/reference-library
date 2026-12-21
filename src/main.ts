@@ -3,7 +3,7 @@ import { $, app, commit, esc, lib, online, readFile, showPanel, togglePanel } fr
 import { initAuth, signIn, signOut } from "./auth";
 import { Library, SEP, splitList, type Article } from "./db";
 import { toBibtex } from "./lookup";
-import { getAppFolder, getMe } from "./onedrive";
+import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
 import { attachPdf } from "./pdf";
 import { shortVenue } from "./venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
@@ -357,7 +357,7 @@ async function start() {
     const folder = await getAppFolder();
     $("account").innerHTML =
       `Signed in as ${esc(me.displayName)}. The app can only see its own OneDrive folder: ` +
-      `<a href="${esc(folder.webUrl)}" target="_blank" rel="noopener">${esc(folder.name)}</a>. Paths below are inside it.`;
+      `<a href="${esc(openInOneDrive(folder))}" target="_blank" rel="noopener">${esc(folder.name)}</a>. Paths below are inside it.`;
   } catch (err) {
     setStatus(`Could not reach OneDrive: ${(err as Error).message}`);
     return;
