@@ -75,10 +75,11 @@ export interface NewArticle {
 }
 
 /**
- * A change made in the app. Changes are kept as a list so they can be
- * re-applied on top of a newer copy of the database if another device saved
- * in the meantime, instead of overwriting that device's work. Each one must be
- * safe to apply twice.
+ * A change made in the app. Changes are saved as a list in their own small file
+ * and re-applied on top of the reference database every time it is opened, so
+ * each one must be safe to apply twice. When adding a kind, also add it to
+ * tools/merge_changes.py, and to compact() in changes.ts if a later change can
+ * replace an earlier one.
  */
 export type Change =
   | { kind: "status"; citekey: string; title: string; read: number }

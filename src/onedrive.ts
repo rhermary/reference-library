@@ -135,14 +135,25 @@ export async function downloadById(id: string): Promise<Uint8Array> {
 
 /**
  * Upload bytes to `path`. When `ifMatch` is given, the upload is refused
- * (ConflictError) if the file changed on OneDrive in the meantime.
+ * (ConflictError) if the file changed on OneDrive in the meantime, or, with
+ * "new", if the file already exists.
  */
 export async function upload(path: string, bytes: Uint8Array, ifMatch?: string): Promise<DriveItem> {
+  if (ifMatch !== "new") return send(path, bytes, "replace", ifMatch);
+  try {
+    return await send(path, bytes, "fail");
+  } catch (err) {
+    if (String((err as Error).message).includes("(409)")) throw new ConflictError();
+    throw err;
+  }
+}
+
+async function send(path: string, bytes: Uint8Array, onExisting: "replace" | "fail", ifMatch?: string): Promise<DriveItem> {
   const body = bytes as Uint8Array<ArrayBuffer>;
   if (bytes.byteLength <= SIMPLE_UPLOAD_LIMIT) {
     const headers: Record<string, string> = { "Content-Type": "application/octet-stream" };
     if (ifMatch) headers["If-Match"] = ifMatch;
-    const res = await graph(`${itemUrl(path)}/content`, { method: "PUT", headers, body });
+    const res = await graph(`${itemUrl(path)}/content?@microsoft.graph.conflictBehavior=${onExisting}`, { method: "PUT", headers, body });
     return res.json();
   }
 
@@ -152,7 +163,7 @@ export async function upload(path: string, bytes: Uint8Array, ifMatch?: string):
     await graph(`${itemUrl(path)}/createUploadSession`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "replace" } }),
+      body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": onExisting } }),
     })
   ).json();
 
