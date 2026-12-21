@@ -364,7 +364,11 @@ export class Library {
     return index;
   }
 
+  /** Goes up with every change, so views know when to look papers up again. */
+  version = 0;
+
   apply(change: Change): void {
+    this.version++;
     switch (change.kind) {
       case "status":
         this.db.run("UPDATE articles SET read = ? WHERE citekey = ? AND title = ?", [

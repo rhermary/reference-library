@@ -12,6 +12,8 @@ export const app = {
   refresh: () => {},
   /** The map being shown, if any (set by maps). */
   openMapPath: null as string | null,
+  /** Draw the open map again after a paper changed (set by maps). */
+  redrawMap: () => {},
   closeMap: async (): Promise<void> => {},
   /** Draw the main sidebar again, and read the list of maps again (set by nav). */
   navChanged: () => {},

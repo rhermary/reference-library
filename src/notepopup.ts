@@ -1,7 +1,7 @@
 // A paper's note in a pop-up, over the library, a map or the reader.
 // Citations inside it open in the same pop-up, with a Back button.
 
-import { esc, lib } from "./app";
+import { app, commit, esc, lib } from "./app";
 import { citeLabel } from "./cite";
 import type { Article } from "./db";
 import { NotePanel, type Shown } from "./notepanel";
@@ -13,6 +13,7 @@ dialog.innerHTML = `
   <header>
     <button class="ghost small" data-back hidden>‹ Back</button>
     <div class="heading"><h2></h2><p class="muted small"></p></div>
+    <select class="small" data-status aria-label="Reading status"></select>
     <button class="small" data-pdf>Open PDF</button>
     <button class="ghost small" data-close aria-label="Close">✕</button>
   </header>
@@ -52,6 +53,11 @@ export async function openCited(key: string): Promise<void> {
 async function show(a: Article): Promise<void> {
   part("h2").textContent = a.title;
   part(".heading p").innerHTML = `${esc(citeLabel(a))} · ${esc(shortVenue(a.venue))} · <code>${esc(a.citekey)}</code>`;
+  const { read } = lib().get(a.citekey, a.title) ?? a;
+  part("[data-status]").innerHTML = lib()
+    .statuses()
+    .map((s) => `<option value="${s.read}" ${s.read === read ? "selected" : ""}>${esc(s.meaning)}</option>`)
+    .join("");
   part("[data-back]").hidden = trail.length < 2;
   part("[data-pdf]").hidden = !a.pdf_path;
   await panel.open(a);
@@ -73,6 +79,12 @@ async function closePopup(): Promise<void> {
 }
 
 part("[data-close]").onclick = () => void closePopup();
+part("[data-status]").onchange = async () => {
+  const { citekey, title } = trail[trail.length - 1];
+  await commit({ kind: "status", citekey, title, read: Number(part<HTMLSelectElement>("[data-status]").value) });
+  app.refresh();
+  app.redrawMap();
+};
 part("[data-pdf]").onclick = () => void openPdf();
 part("[data-back]").onclick = () => {
   trail.pop();

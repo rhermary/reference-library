@@ -7,6 +7,7 @@
 //   click a paper to open its note
 //   double-click (double-tap) a card, group or link to edit it, or press Enter / Edit when it is selected
 //   double-click the background to add a text card
+//   click a paper in a list card to open its note, scroll over the list to see the rest
 //   drag a card to move it, drag its corner to resize
 //   drag the dot on a card's edge onto another card to link them
 //   select a card or link and press Delete (or the bin button) to remove it
@@ -18,6 +19,7 @@ import { citedPaper } from "./cite";
 import type { Article } from "./db";
 import { createEditor, textOf } from "./editor";
 import { mapFile, mapPath, sameFolder } from "./mapfiles";
+import { editList, listHtml, listText, type ListSpec } from "./maplist";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { openCited, openNotePopup } from "./notepopup";
 import { notePath } from "./notes";
@@ -35,6 +37,8 @@ interface CNode {
   height: number;
   color?: string;
   text?: string;
+  /** Makes a text card a list of papers, see maplist.ts. */
+  papers?: ListSpec;
   file?: string;
   url?: string;
   label?: string;
@@ -124,6 +128,7 @@ function saveMap(force = false): Promise<void> {
   window.clearTimeout(saveTimer);
   const m = map;
   if (!m || (!m.dirty && !force)) return m?.saving ?? Promise.resolve();
+  for (const n of m.canvas.nodes) if (n.papers) n.text = listText(n);
   const text = JSON.stringify(m.canvas, null, "\t");
   const copy: Canvas = JSON.parse(text);
   m.dirty = false;
@@ -234,6 +239,7 @@ function closeMap(): Promise<void> {
   return saved;
 }
 app.closeMap = closeMap;
+app.redrawMap = () => render();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveMap();
 });
@@ -311,6 +317,8 @@ function nodeHtml(n: CNode): string {
   let inner = "";
   if (n.type === "group") {
     inner = `<div class="group-label">${esc(n.label || "Group")}</div>`;
+  } else if (n.papers) {
+    inner = listHtml(n);
   } else if (n.type === "text") {
     inner = `<div class="text markdown">${markdown(n.text ?? "")}</div>`;
   } else if (n.type === "file") {
@@ -323,7 +331,7 @@ function nodeHtml(n: CNode): string {
     inner = `<div class="text"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.url)}</a></div>`;
   }
   const handles = n.type === "group" ? "" : (["top", "right", "bottom", "left"] as Side[]).map((s) => `<span class="handle ${s}" data-side="${s}"></span>`).join("");
-  return `<div class="node ${n.type}${sel}" data-id="${esc(n.id)}" style="${style}">${inner}${handles}<span class="resize"></span></div>`;
+  return `<div class="node ${n.type}${n.papers ? " list" : ""}${sel}" data-id="${esc(n.id)}" style="${style}">${inner}${handles}<span class="resize"></span></div>`;
 }
 
 function anchor(n: CNode, side: Side): [number, number] {
@@ -361,13 +369,17 @@ function applyView() {
   $("map-edge-g").setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
 }
 
+const listId = (rows: HTMLElement) => rows.closest<HTMLElement>(".node")!.dataset.id;
+
 function render() {
   const world = document.getElementById("map-world");
   // Drawing again would remove the editor; finishing the edit draws.
   if (!world || editing) return;
   applyView();
+  const scrolled = new Map([...world.querySelectorAll<HTMLElement>(".list-rows")].map((el) => [listId(el), el.scrollTop]));
   // Groups first so they sit behind the cards.
   world.innerHTML = [...canvas.nodes].sort((a, b) => Number(b.type === "group") - Number(a.type === "group")).map(nodeHtml).join("");
+  for (const el of world.querySelectorAll<HTMLElement>(".list-rows")) el.scrollTop = scrolled.get(listId(el)) ?? 0;
   const byId = new Map(canvas.nodes.map((n) => [n.id, n]));
   $("map-edge-g").innerHTML = canvas.edges
     .map((e) => {
@@ -412,13 +424,14 @@ function bindStage() {
   let action:
     | { kind: "pan"; sx: number; sy: number; vx: number; vy: number }
     | { kind: "move"; ids: string[]; sx: number; sy: number; start: Map<string, [number, number]> }
+    | { kind: "scroll"; id: string; sy: number; top: number }
     | { kind: "resize"; id: string; sx: number; sy: number; w: number; h: number }
     | { kind: "link"; from: string; side: Side; line: SVGPathElement }
     | { kind: "pinch"; d: number; k: number; cx: number; cy: number; vx: number; vy: number }
     | null = null;
   let moved = false;
   /** What was pressed: the elements themselves are replaced when the map is drawn again. */
-  let pressed: { node?: string; cite?: string; href?: string } = {};
+  let pressed: { node?: string; paper?: string; cite?: string; href?: string } = {};
   let lastTap = { t: 0, x: 0, y: 0 };
 
   stage.onpointerdown = (e) => {
@@ -437,7 +450,10 @@ function bindStage() {
     const t = e.target as HTMLElement;
     const nodeEl = t.closest<HTMLElement>(".node");
     const edgeEl = (t as Element).closest?.("[data-edge]") as SVGGElement | null;
-    pressed = { node: nodeEl?.dataset.id, cite: clickedCite(t), href: t.closest<HTMLAnchorElement>("a[target=_blank]")?.href };
+    const rows = t.closest<HTMLElement>(".list-rows");
+    // By touch, a list that is selected scrolls; its top still drags the card.
+    const scrolls = e.pointerType === "touch" && rows && selected?.id === nodeEl?.dataset.id && rows.scrollHeight > rows.clientHeight;
+    pressed = { node: nodeEl?.dataset.id, paper: t.closest<HTMLElement>("[data-paper]")?.dataset.paper, cite: clickedCite(t), href: t.closest<HTMLAnchorElement>("a[target=_blank]")?.href };
     if (t.classList.contains("handle") && nodeEl) {
       const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
       line.setAttribute("class", "drawing");
@@ -446,6 +462,8 @@ function bindStage() {
     } else if (t.classList.contains("resize") && nodeEl) {
       const n = canvas.nodes.find((x) => x.id === nodeEl.dataset.id)!;
       action = { kind: "resize", id: n.id, sx: e.clientX, sy: e.clientY, w: n.width, h: n.height };
+    } else if (nodeEl && scrolls) {
+      action = { kind: "scroll", id: nodeEl.dataset.id!, sy: e.clientY, top: rows.scrollTop };
     } else if (nodeEl) {
       const n = canvas.nodes.find((x) => x.id === nodeEl.dataset.id)!;
       select({ kind: "node", id: n.id });
@@ -493,6 +511,9 @@ function bindStage() {
         n.y = Math.round(y0 + dy / view.k);
       }
       render();
+    } else if (action.kind === "scroll") {
+      const rows = stage.querySelector<HTMLElement>(`[data-id="${CSS.escape(action.id)}"] .list-rows`);
+      if (rows && moved) rows.scrollTop = action.top - dy / view.k;
     } else if (action.kind === "resize") {
       const id = action.id;
       const n = canvas.nodes.find((x) => x.id === id)!;
@@ -532,7 +553,7 @@ function bindStage() {
     if (pressed.cite) return void openCited(pressed.cite);
     if (pressed.href) return void window.open(pressed.href, "_blank", "noopener");
     const n = canvas.nodes.find((x) => x.id === pressed.node);
-    const paper = n?.type === "file" && a?.kind === "move" ? paperFor(n.file) : undefined;
+    const paper = pressed.paper ? lib().byCitekey(pressed.paper) : n?.type === "file" && a?.kind === "move" ? paperFor(n.file) : undefined;
     if (paper) void openNotePopup(paper);
   };
   stage.onpointercancel = stage.onpointerup;
@@ -550,8 +571,23 @@ function bindStage() {
   };
   // Touch pinches are handled with the pointer events above.
   bindZoom(stage, zoomAt, { touch: false });
+  // A wheel gesture that starts over a long list scrolls it, any other one moves the map,
+  // even when a list passes under the pointer.
+  let lastWheel = 0;
+  let wheelList: string | undefined;
   stage.onwheel = (e) => {
     if (e.ctrlKey || e.metaKey) return;
+    if (e.timeStamp - lastWheel > 250) {
+      const rows = (e.target as Element).closest<HTMLElement>(".list-rows");
+      wheelList = rows && rows.scrollHeight > rows.clientHeight ? listId(rows) : undefined;
+    }
+    lastWheel = e.timeStamp;
+    if (wheelList) {
+      e.preventDefault();
+      const rows = stage.querySelector<HTMLElement>(`[data-id="${CSS.escape(wheelList)}"] .list-rows`);
+      if (rows) rows.scrollTop += e.deltaY;
+      return;
+    }
     e.preventDefault();
     view.x -= e.deltaX;
     view.y -= e.deltaY;
@@ -605,6 +641,7 @@ function editSelected() {
   const n = canvas.nodes.find((x) => x.id === selected?.id);
   const paper = n?.type === "file" ? paperFor(n.file) : undefined;
   if (paper) void openNotePopup(paper);
+  else if (n?.papers) editListCard(n);
   else if (n?.type === "text" || n?.type === "group") editNode(n);
 }
 
@@ -620,6 +657,14 @@ function addText(x: number, y: number) {
   canvas.nodes.push(node);
   select({ kind: "node", id: node.id });
   editNode(node);
+}
+
+function editListCard(n: CNode) {
+  editList(n, undefined, (content) => {
+    Object.assign(n, content);
+    scheduleSave();
+    render();
+  });
 }
 
 const nodeEl = (n: CNode) => $("map-world").querySelector<HTMLElement>(`[data-id="${CSS.escape(n.id)}"]`);
@@ -726,6 +771,22 @@ $("map-add-paper").onclick = () => {
 };
 
 $("map-add-text").onclick = () => addText(...centre());
+
+$("map-add-list").onclick = () => {
+  editing?.finish();
+  const folder = map ? mapFile(map.path).folder : "";
+  const project = lib().projects().find((p) => sameFolder(folder, p.name))?.name;
+  const [x, y] = centre();
+  editList(null, project, (content) => {
+    const node: CNode = { id: uid(), type: "text", x: Math.round(x - 170), y: Math.round(y - 190), width: 340, height: 380, ...content };
+    // Next to a card that is already there, not on top of it.
+    const covers = (n: CNode) => n.type !== "group" && n.x < node.x + node.width && node.x < n.x + n.width && n.y < node.y + node.height && node.y < n.y + n.height;
+    for (let n = canvas.nodes.find(covers); n; n = canvas.nodes.find(covers)) node.x = n.x + n.width + 30;
+    canvas.nodes.push(node);
+    scheduleSave();
+    select({ kind: "node", id: node.id });
+  });
+};
 
 $("map-add-group").onclick = () => {
   const [x, y] = centre();

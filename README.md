@@ -21,6 +21,9 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 - Each paper has a note, `Notes/<citekey>.md`. Click a paper, in the library or on a map, to open it.
 - Type `@` and a citekey in a note or a map card to cite a paper. It is stored as an Obsidian link,
   `[[Kim2023ContrastiveTA|Kim et al., 2023]]`, and shown as a clickable [Kim et al., 2023].
+- **+ List** on a map adds a card listing papers: either those matching a filter (project, status, tag, venue, year),
+  which follows the library, or papers you choose. Obsidian shows it as a text card with links. For a filter,
+  that text is the list as it was when the map was last saved.
 - Mind maps are Obsidian canvases in `Maps/<project>/<name>.canvas`. Maps directly in `Maps/` belong to no project.
 
 ## Working in a local folder
