@@ -132,7 +132,11 @@ async function fetchOk(url: string, init?: RequestInit): Promise<Response> {
   return res;
 }
 
-export async function downloadById(id: string): Promise<Uint8Array> {
+/**
+ * Download by item id. `check` throws when the bytes can't be the file (a route may
+ * answer 200 with an error page or nothing); that route is skipped and the next one tried.
+ */
+export async function downloadById(id: string, check?: (bytes: Uint8Array) => void): Promise<Uint8Array> {
   const preferred = localStorage.getItem(ROUTE_KEY);
   const routes = [...ROUTES].sort((a, b) => Number(b.name === preferred) - Number(a.name === preferred));
   const failures: string[] = [];
@@ -140,6 +144,7 @@ export async function downloadById(id: string): Promise<Uint8Array> {
     try {
       const res = await route.run(id);
       const bytes = new Uint8Array(await res.arrayBuffer());
+      check?.(bytes);
       localStorage.setItem(ROUTE_KEY, route.name);
       return bytes;
     } catch (err) {

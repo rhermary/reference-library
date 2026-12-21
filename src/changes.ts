@@ -23,10 +23,12 @@ export function encodeChanges(changes: Change[]): Uint8Array {
 /** Throws rather than return an empty list: a file we can't read must never be overwritten. */
 export function decodeChanges(bytes: Uint8Array, name: string): Change[] {
   let file: { version?: number; changes?: Change[] };
+  const text = new TextDecoder().decode(bytes);
   try {
-    file = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new Error(`${name} is damaged. Restore an earlier version from OneDrive's version history.`);
+    file = JSON.parse(text);
+  } catch (err) {
+    const start = text.slice(0, 40).replace(/\s+/g, " ");
+    throw new Error(`${name} could not be read: received ${bytes.length} bytes starting "${start}" (${(err as Error).message})`);
   }
   if (!Array.isArray(file?.changes)) throw new Error(`${name} is not a list of changes from this app.`);
   if (file.version !== VERSION) throw new Error(`${name} was saved by a newer version of the app. Reload the page to update.`);
