@@ -7,7 +7,9 @@ import {
   type AccountInfo,
 } from "@azure/msal-browser";
 
-export const SCOPES = ["Files.ReadWrite", "User.Read"];
+// Files.ReadWrite.AppFolder: Microsoft only lets the app see its own folder
+// in OneDrive ("Apps/<app name>"), never the rest of the drive.
+export const SCOPES = ["Files.ReadWrite.AppFolder", "User.Read"];
 
 let msal: PublicClientApplication | null = null;
 

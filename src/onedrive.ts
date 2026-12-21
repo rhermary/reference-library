@@ -24,9 +24,15 @@ export class ConflictError extends Error {
   }
 }
 
+/** Paths are relative to the app's own folder in OneDrive (Apps/<app name>). */
 function itemUrl(path: string): string {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
-  return `${GRAPH}/me/drive/root:/${encoded}:`;
+  return `${GRAPH}/me/drive/special/approot:/${encoded}:`;
+}
+
+/** Get (and on first use, create) the app folder; returns its web link. */
+export async function getAppFolder(): Promise<DriveItem> {
+  return (await graph(`${GRAPH}/me/drive/special/approot?$select=id,name,eTag,size,lastModifiedDateTime,webUrl`)).json();
 }
 
 async function graph(url: string, init: RequestInit = {}): Promise<Response> {

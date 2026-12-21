@@ -1,7 +1,7 @@
 import "./style.css";
 import { initAuth, signIn, signOut } from "./auth";
 import { Library, type Change, type Status } from "./db";
-import { getMe } from "./onedrive";
+import { getAppFolder, getMe } from "./onedrive";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
 
@@ -199,7 +199,10 @@ async function start() {
 
   try {
     const me = await getMe();
-    $("account").textContent = `Signed in as ${me.displayName}${me.mail ? ` (${me.mail})` : ""}`;
+    const folder = await getAppFolder();
+    $("account").innerHTML =
+      `Signed in as ${esc(me.displayName)}. The app can only see its own OneDrive folder: ` +
+      `<a href="${esc(folder.webUrl)}" target="_blank" rel="noopener">${esc(folder.name)}</a>. Paths below are inside it.`;
   } catch (err) {
     setStatus(`Could not reach OneDrive: ${(err as Error).message}`);
     return;
