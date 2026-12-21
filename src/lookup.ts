@@ -1,6 +1,7 @@
 // Find a paper's details from a DBLP/arXiv/DOI link, an arXiv id, a DOI or a title.
-// DBLP is the source of truth (as in the manual workflow); arXiv and Crossref are
-// only used to turn an id into a title to search DBLP with.
+// DBLP is the source of truth (as in the manual workflow). OpenAlex is the
+// fallback: DBLP sometimes answers with a bot check instead of data, and the
+// arXiv API does not allow calls from web pages, while OpenAlex does.
 
 export interface Candidate {
   title: string;
@@ -12,7 +13,7 @@ export interface Candidate {
   doi?: string;
   link: string;
   pdfLink: string;
-  source: "dblp" | "arxiv" | "crossref";
+  source: "dblp" | "openalex";
 }
 
 const DBLP = "https://dblp.org";
@@ -63,37 +64,65 @@ export async function searchDblp(query: string, max = 8): Promise<Candidate[]> {
   });
 }
 
-async function arxivTitle(id: string): Promise<Candidate> {
-  const res = await fetch(`https://export.arxiv.org/api/query?id_list=${id}`);
-  if (!res.ok) throw new Error(`arXiv answered ${res.status}`);
-  const xml = new DOMParser().parseFromString(await res.text(), "application/xml");
-  const entry = xml.querySelector("entry");
-  const title = entry?.querySelector("title")?.textContent?.replace(/\s+/g, " ").trim();
-  if (!entry || !title) throw new Error(`arXiv has no paper ${id}`);
+const OPENALEX = "https://api.openalex.org";
+const OA_FIELDS = "select=title,publication_year,primary_location,locations,authorships,doi,ids";
+
+// OpenAlex gives full venue names; map the usual ones to the short names used in the library.
+const VENUES: [RegExp, string][] = [
+  [/computer vision and pattern recognition/i, "CVPR"],
+  [/international conference on computer vision/i, "ICCV"],
+  [/european conference on computer vision/i, "ECCV"],
+  [/neural information processing systems/i, "NeurIPS"],
+  [/international conference on machine learning/i, "ICML"],
+  [/learning representations/i, "ICLR"],
+  [/aaai conference on artificial intelligence/i, "AAAI"],
+  [/international joint conference on artificial intelligence/i, "IJCAI"],
+  [/knowledge discovery (and|&) data mining/i, "KDD"],
+  [/winter conference on applications of computer vision/i, "WACV"],
+  [/international conference on pattern recognition/i, "ICPR"],
+  [/very large data bases|vldb/i, "VLDB"],
+  [/pattern analysis and machine intelligence/i, "TPAMI"],
+  [/knowledge and data engineering/i, "TKDE"],
+  [/conference on robot learning/i, "CoRL"],
+  [/^arxiv/i, "arXiv"],
+];
+
+function shortVenue(name: string): string {
+  return VENUES.find(([re]) => re.test(name))?.[1] ?? name;
+}
+
+function fromOpenAlex(w: any): Candidate {
+  const loc = w.primary_location ?? {};
+  const arxivUrl: string | undefined = w.ids?.arxiv;
+  const pdf = loc.pdf_url || (w.locations ?? []).find((l: any) => l.pdf_url)?.pdf_url || "";
   return {
-    title,
-    authors: [...entry.querySelectorAll("author > name")].map((n) => n.textContent ?? ""),
-    venue: "arXiv",
-    year: Number(entry.querySelector("published")?.textContent?.slice(0, 4)) || 0,
-    link: `https://arxiv.org/abs/${id}`,
-    pdfLink: `https://arxiv.org/pdf/${id}`,
-    source: "arxiv",
+    title: (w.title ?? "").trim(),
+    authors: (w.authorships ?? []).map((a: any) => a.author?.display_name ?? "").filter(Boolean),
+    venue: shortVenue(loc.source?.display_name ?? ""),
+    year: w.publication_year ?? 0,
+    doi: w.doi?.replace("https://doi.org/", ""),
+    link: loc.landing_page_url || arxivUrl || w.doi || "",
+    pdfLink: pdf,
+    source: "openalex",
   };
 }
 
-async function crossrefTitle(doi: string): Promise<Candidate> {
-  const data = await getJson(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
-  const m = data.message;
-  return {
-    title: (m.title?.[0] ?? "").trim(),
-    authors: (m.author ?? []).map((a: any) => [a.given, a.family].filter(Boolean).join(" ")),
-    venue: m["container-title"]?.[0] ?? "",
-    year: m.issued?.["date-parts"]?.[0]?.[0] ?? 0,
-    doi,
-    link: `https://doi.org/${doi}`,
-    pdfLink: "",
-    source: "crossref",
-  };
+export async function searchOpenAlex(query: string, max = 8): Promise<Candidate[]> {
+  const data = await getJson(`${OPENALEX}/works?search=${encodeURIComponent(query)}&per_page=${max}&${OA_FIELDS}`);
+  return (data.results ?? []).map(fromOpenAlex);
+}
+
+async function openAlexByDoi(doi: string): Promise<Candidate> {
+  return fromOpenAlex(await getJson(`${OPENALEX}/works/doi:${encodeURIComponent(doi)}?${OA_FIELDS}`));
+}
+
+async function searchDblpChecked(query: string): Promise<Candidate[]> {
+  try {
+    return await searchDblp(query);
+  } catch {
+    // Bot check (HTML instead of JSON), blocked by the browser, or down.
+    return [];
+  }
 }
 
 /**
@@ -106,33 +135,37 @@ export async function lookup(input: string): Promise<Candidate[]> {
 
   const dblpRec = q.match(/dblp\.org\/rec\/([^?#]+?)(\.html|\.bib)?$/)?.[1];
   if (dblpRec) {
-    const hits = await searchDblp(dblpRec.split("/").pop()!, 5);
+    const hits = await searchDblpChecked(dblpRec.split("/").pop()!);
     const exact = hits.filter((h) => h.dblpKey === dblpRec);
     if (exact.length) return exact;
   }
 
+  // An arXiv id or a DOI: get the title first (arXiv papers have DOIs 10.48550/arXiv.<id>).
   let seed: Candidate | null = null;
   const arxiv = /arxiv/i.test(q) || /^\d{4}\.\d{4,5}(v\d+)?$/.test(q) ? q.match(ARXIV_ID)?.[1] : undefined;
-  const doi = q.match(DOI)?.[1];
-  if (arxiv) seed = await arxivTitle(arxiv).catch(() => null);
-  else if (doi) seed = await crossrefTitle(doi).catch(() => null);
+  const doi = arxiv ? `10.48550/arXiv.${arxiv}` : q.match(DOI)?.[1];
+  if (doi) seed = await openAlexByDoi(doi).catch(() => null);
 
-  const query = seed?.title ?? (arxiv || doi || q);
-  let hits: Candidate[] = [];
-  try {
-    hits = await searchDblp(query);
-  } catch (err) {
-    if (!seed) throw err;
-  }
+  const query = seed?.title ?? q;
+  let hits = await searchDblpChecked(query);
+  if (!hits.length) hits = await searchOpenAlex(query).catch(() => []);
+  if (!hits.length && !seed) throw new Error("DBLP and OpenAlex found nothing or could not be reached");
 
-  // Keep hits whose title matches the seed, published versions first.
+  // Keep hits whose title matches the seed.
   if (seed) {
-    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
     const same = hits.filter((h) => norm(h.title) === norm(seed!.title));
     hits = same.length ? same : [seed, ...hits];
   }
-  return hits.sort((a, b) => Number(a.venue === "arXiv") - Number(b.venue === "arXiv"));
+  // Versions of the same paper share links: a published version often lacks the PDF its preprint has.
+  for (const h of hits) {
+    if (!h.pdfLink) h.pdfLink = hits.find((o) => o.pdfLink && norm(o.title) === norm(h.title))?.pdfLink ?? "";
+  }
+  // Published versions first, then arXiv preprints, then entries without a venue.
+  const rank = (c: Candidate) => (!c.venue ? 2 : c.venue === "arXiv" ? 1 : 0);
+  return hits.sort((a, b) => rank(a) - rank(b));
 }
+
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** A BibTeX entry for a reference, with the library's citekey. */
 export function toBibtex(a: {
