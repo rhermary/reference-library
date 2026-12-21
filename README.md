@@ -27,5 +27,5 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 ## Deploy
 
 Push to `main`. The GitHub Actions workflow builds and publishes to GitHub Pages.
-Set the repository variable `MS_CLIENT_ID` (Settings > Secrets and variables >
-Actions > Variables) and set Pages to deploy from *GitHub Actions*.
+The client ID is set in the workflow (it is public); a repository variable `MS_CLIENT_ID`
+overrides it. Set Pages to deploy from *GitHub Actions*.

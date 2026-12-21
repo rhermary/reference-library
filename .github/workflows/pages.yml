@@ -27,7 +27,8 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
+          # Public identifier of the Entra app registration (not a secret).
+          VITE_MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID || '8a8fc80c-3060-4880-9418-30e4da45f906' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
