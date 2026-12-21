@@ -23,7 +23,8 @@ const PDF_LABELS: Record<string, string> = {
   arxiv: "arXiv copy",
   submission: "Preprint / submission",
   unknown: "Unknown source",
-  unchecked: "Not checked yet",
+  tocheck: "To check",
+  unchecked: "Not labelled",
   none: "No PDF",
 };
 const PDF_ORDER = Object.keys(PDF_LABELS);

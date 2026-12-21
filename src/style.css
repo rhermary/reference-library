@@ -118,3 +118,4 @@ body.viewing { overflow: hidden; }
 .badge.official { background: #dcfce7; color: #166534; border-color: #86efac; }
 .badge.arxiv { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
 .badge.submission { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+.badge.tocheck { background: #e0e7ff; color: #3730a3; border-color: #a5b4fc; }

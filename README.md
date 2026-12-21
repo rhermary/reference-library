@@ -32,9 +32,10 @@ overrides it. Set Pages to deploy from *GitHub Actions*.
 
 ## Organising a local PDF folder before upload
 
-`tools/organise_pdfs.py` files every PDF as `<VENUE>-<YEAR>/<citekey>.pdf`, labels it
-(official / arXiv / preprint-submission / unknown, from the text of page 1) and records it
-in the database. It only shows the plan unless you pass `--apply`.
+`tools/organise_pdfs.py` files every PDF as `<VENUE>-<YEAR>/<citekey>.pdf` and records it in
+the database. PDFs in a crawled venue folder (CVPR-2024, VLDB-v17, …) are labelled official;
+the others (Others, _Scratch, …) are labelled "to check", with a suggestion read from page 1,
+and confirmed in the app (Edit > My PDF is). It only shows the plan unless you pass `--apply`.
 
 ```
 pip install pypdf

@@ -102,7 +102,7 @@ function refreshFilters() {
 function pdfBadge(a: Article): string {
   if (!a.pdf_path) return "";
   const kind = a.pdf_source ?? "unchecked";
-  const label = { official: "Official", arxiv: "arXiv", submission: "Preprint", unknown: "PDF", unchecked: "PDF" }[kind] ?? "PDF";
+  const label = { official: "Official", arxiv: "arXiv", submission: "Preprint", unknown: "PDF ?", tocheck: "To check", unchecked: "PDF" }[kind] ?? "PDF";
   const title = a.pdf_source_detail || (kind === "unchecked" ? "Source not checked yet" : SOURCE_LABELS[kind as SourceKind]);
   return `<span class="badge ${esc(kind)}" title="${esc(title)}">${label}</span> `;
 }
@@ -130,7 +130,7 @@ function card(a: Article, i: number): string {
               ? `<label class="small button ghost">Attach PDF<input type="file" accept="application/pdf" data-act="attach" hidden /></label>`
               : ""
         }
-        <button class="small ghost" data-act="edit">Tags & projects</button>
+        <button class="small ghost" data-act="edit">Edit</button>
         <button class="small ghost" data-act="bib">Copy BibTeX</button>
         ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Paper page</a>` : ""}
         ${a.pdf_link ? `<a href="${esc(a.pdf_link)}" target="_blank" rel="noopener">Online PDF</a>` : ""}
@@ -172,6 +172,14 @@ function openEditor(li: HTMLElement, a: Article) {
       .map((p) => `<label class="check"><input type="checkbox" data-p="${esc(p.name)}" ${mine.has(p.name) ? "checked" : ""}/> ${esc(p.name)}</label>`)
       .join("")}</div>
     <input data-f="newProject" placeholder="New project…" />
+    ${
+      a.pdf_path
+        ? `<label>My PDF is<select data-f="source">${(["tocheck", "official", "arxiv", "submission", "unknown"] as SourceKind[])
+            .map((k) => `<option value="${k}" ${(a.pdf_source ?? "tocheck") === k ? "selected" : ""}>${SOURCE_LABELS[k]}</option>`)
+            .join("")}</select></label>
+           ${a.pdf_source_detail ? `<p class="muted">${esc(a.pdf_source_detail)}</p>` : ""}`
+        : ""
+    }
     <div class="row"><button class="small" data-act="save-edit">Save</button></div>`;
   box.hidden = false;
 }
@@ -187,6 +195,12 @@ async function saveEditor(li: HTMLElement, a: Article) {
   }
   const added = box.querySelector<HTMLInputElement>("[data-f=newProject]")!.value.trim();
   if (added) await commit({ kind: "assign", citekey: a.citekey, title: a.title, project: added, on: true });
+  const source = box.querySelector<HTMLSelectElement>("[data-f=source]")?.value;
+  if (source && source !== (a.pdf_source ?? "tocheck")) {
+    // Keep the page-1 suggestion only while the PDF is still to check.
+    const detail = source === "tocheck" ? a.pdf_source_detail ?? "" : "confirmed by hand";
+    await commit({ kind: "pdfsource", citekey: a.citekey, title: a.title, source, detail });
+  }
   rerender(li);
 }
 

@@ -5,8 +5,10 @@ For every PDF under --root it:
   1. finds the paper in the database (file name = citekey or crawler file name,
      otherwise the title printed on page 1),
   2. works out where it should live: <VENUE>-<YEAR>/<citekey>.pdf,
-  3. reads page 1 to tell whether it is the official version, an arXiv copy,
-     a submission/preprint, or unknown,
+  3. labels its source: PDFs in a venue folder (CVPR-2024, VLDB-v17, …) were
+     downloaded from the venue by the crawler, so they are "official". The others
+     (Others, _Scratch, …) are "to check": page 1 is read to suggest what they
+     are (arXiv copy, submission…), and you confirm in the app,
   4. records the PDF's path and source in the database (table pdf_files).
 
 Nothing is changed unless you pass --apply. Without it, the script prints the
@@ -38,7 +40,14 @@ from pathlib import Path
 
 SHARED = Path(__file__).resolve().parent.parent / "shared"
 SKIP_DIRS = {"_Backups", "_BibTeX"}
-KIND_RANK = {"official": 0, "arxiv": 1, "submission": 2, "unknown": 3}
+KIND_RANK = {"official": 0, "arxiv": 1, "submission": 2, "unknown": 3, "tocheck": 4}
+NOT_VENUE_FOLDERS = {"others"}
+
+
+def from_venue_folder(rel: Path) -> bool:
+    """True for PDFs under a crawled venue folder like CVPR-2024 or VLDB-v17."""
+    top = rel.parts[0] if len(rel.parts) > 1 else ""
+    return bool(top) and not top.startswith(("_", ".")) and top.lower() not in NOT_VENUE_FOLDERS
 
 
 # ---------- Rules shared with the app ----------
@@ -181,7 +190,7 @@ def scan(root: Path) -> list[Path]:
     return sorted(found)
 
 
-def plan(root: Path, db: sqlite3.Connection, workers: int, classify_all: bool) -> list[Entry]:
+def plan(root: Path, db: sqlite3.Connection, workers: int) -> list[Entry]:
     by_name, by_title, by_arxiv = load_articles(db)
     files = scan(root)
     print(f"{len(files):,} PDFs found under {root}", file=sys.stderr)
@@ -195,13 +204,21 @@ def plan(root: Path, db: sqlite3.Connection, workers: int, classify_all: bool) -
         if m and m.group(1) in by_arxiv:
             e.article, e.matched_by = by_arxiv[m.group(1)], "arXiv id in file name"
 
-    # Read page 1 of every PDF (for the source label), or only of the unmatched ones.
-    todo = [e for e in entries if classify_all or e.article is None]
+    for e in entries:
+        if from_venue_folder(e.path):
+            e.kind, e.detail = "official", f"from the {e.path.parts[0]} crawl"
+
+    # Read page 1 only where it helps: strays (to suggest a source) and unmatched files (to find the paper).
+    todo = [e for e in entries if e.article is None or e.kind != "official"]
     print(f"Reading page 1 of {len(todo):,} PDFs with {workers} workers…", file=sys.stderr)
     with ProcessPoolExecutor(max_workers=workers) as pool:
         texts = pool.map(page_one_text, [str(root / e.path) for e in todo], chunksize=16)
         for n, (e, text) in enumerate(zip(todo, texts), 1):
-            e.kind, e.detail = classify(text)
+            if e.kind != "official":
+                # Strays always need a human check; page 1 only gives a suggestion.
+                guess, detail = classify(text)
+                e.kind = "tocheck"
+                e.detail = f"looks like: {guess}" + (f" ({detail})" if detail else "")
             if e.article is None and text:
                 stamp = ARXIV.search(re.sub(r"\s+", " ", text))
                 a = by_arxiv.get(stamp.group(1)) if stamp else None
@@ -303,13 +320,12 @@ def main() -> None:
     ap.add_argument("--report", type=Path, default=Path("organise-report.csv"), help="CSV report of the plan")
     ap.add_argument("--prefix", default="PDFs", help='folder inside the OneDrive app folder where --root is uploaded (default "PDFs")')
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("--only-unmatched", action="store_true", help="read page 1 only for PDFs not matched by name (faster, no source labels for the rest)")
     args = ap.parse_args()
 
     root = args.root.expanduser().resolve()
     db_path = args.db.expanduser().resolve()
     db = sqlite3.connect(db_path)
-    entries = plan(root, db, args.workers, classify_all=not args.only_unmatched)
+    entries = plan(root, db, args.workers)
 
     with open(args.report, "w", newline="") as f:
         w = csv.writer(f)
@@ -323,7 +339,7 @@ def main() -> None:
     print(
         f"\nPlan: {count('keep'):,} already in place, {count('move'):,} to move, "
         f"{count('duplicate') + count('keep-duplicate'):,} extra copies of a paper, {count('unmatched'):,} not in the database.\n"
-        f"Sources: {kinds['official']:,} official, {kinds['arxiv']:,} arXiv, {kinds['submission']:,} preprint/submission, {kinds['unknown']:,} unknown.\n"
+        f"Sources: {kinds['official']:,} official (venue folders), {kinds['tocheck']:,} to check (Others, _Scratch…).\n"
         f"Report: {args.report.resolve()}",
         file=sys.stderr,
     )

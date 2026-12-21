@@ -3,7 +3,7 @@
 
 import data from "../shared/pdf-sources.json";
 
-export type SourceKind = "official" | "arxiv" | "submission" | "unknown";
+export type SourceKind = "official" | "arxiv" | "submission" | "unknown" | "tocheck";
 
 export interface PdfSource {
   kind: SourceKind;
@@ -43,6 +43,7 @@ export const SOURCE_LABELS: Record<SourceKind, string> = {
   arxiv: "arXiv",
   submission: "Preprint / submission",
   unknown: "Unknown source",
+  tocheck: "To check",
 };
 
 /** Read page 1 of a PDF with pdf.js (loaded on demand) and classify it. */

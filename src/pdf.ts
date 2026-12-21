@@ -18,6 +18,8 @@ export async function attachPdf(
   const path = pdfPathFor(a);
   const source = await classifyPdf(bytes);
   await drive.upload(path, bytes);
-  await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today(), source: source.kind, detail: source.detail });
+  // PDFs that don't come from a venue crawl are confirmed by hand; page 1 only suggests a source.
+  const detail = `looks like: ${source.kind}${source.detail ? ` (${source.detail})` : ""}`;
+  await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today(), source: "tocheck", detail });
   return path;
 }

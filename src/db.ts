@@ -72,6 +72,7 @@ export type Change =
   | { kind: "tags"; citekey: string; title: string; tags: string[] }
   | { kind: "add"; article: NewArticle; date: string }
   | { kind: "pdf"; citekey: string; title: string; path: string; date: string; source?: string; detail?: string }
+  | { kind: "pdfsource"; citekey: string; title: string; source: string; detail: string }
   | { kind: "pdfs"; items: { citekey: string; title: string; path: string; source?: string; detail?: string }[]; date: string }
   | { kind: "project"; name: string }
   | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
@@ -356,6 +357,14 @@ export class Library {
       }
       case "pdf":
         this.setPdf(change, change.date);
+        break;
+      case "pdfsource":
+        this.db.run("UPDATE pdf_files SET source = ?, source_detail = ? WHERE citekey = ? AND title = ?", [
+          change.source,
+          change.detail || null,
+          change.citekey,
+          change.title,
+        ]);
         break;
       case "pdfs":
         this.db.run("BEGIN");

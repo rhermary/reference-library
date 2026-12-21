@@ -38,7 +38,7 @@ export async function openOrganise(): Promise<void> {
   for (const file of files) {
     const base = file.name.replace(/\.pdf$/i, "").toLowerCase();
     // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
-    if (/\.(official|arxiv|submission|unknown)(\.\d+)?$/.test(base)) {
+    if (/\.(official|arxiv|submission|unknown|tocheck)(\.\d+)?$/.test(base)) {
       extra++;
       continue;
     }
