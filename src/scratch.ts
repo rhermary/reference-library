@@ -1,0 +1,107 @@
+// PDFs waiting to be added to the library. They are stored in PDFs/_Scratch, so
+// they can also be dropped there from Finder or the OneDrive app, and are moved to
+// PDFs/<VENUE>-<YEAR>/<citekey>.pdf once their paper is known.
+
+import { commit, pdfRoot, today } from "./app";
+import type { Article } from "./db";
+import * as drive from "./drive";
+import { pdfPathFor, sourceToCheck } from "./pdf";
+import { classifyPdf, type PdfSource } from "./pdfsource";
+
+export type ScratchFile = Awaited<ReturnType<typeof drive.listFolder>>[number];
+
+export const scratchFolder = () => `${pdfRoot()}/_Scratch`;
+
+const isTaken = (err: unknown) => err instanceof drive.ConflictError || String((err as Error).message).includes("(409)");
+
+export async function listScratch(): Promise<ScratchFile[]> {
+  return (await drive.listFolder(scratchFolder(), 3)).filter((f) => /\.pdf$/i.test(f.name));
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** Whether two stored files are the same. Only downloads them when their sizes are equal. */
+export async function sameFile(path: string, other: drive.DriveItem): Promise<boolean> {
+  const item = await drive.getItem(path);
+  if (item.size !== other.size) return false;
+  return sameBytes(await drive.downloadById(item.id), await drive.downloadById(other.id));
+}
+
+/** Store a new PDF. Never replaces one that is waiting: another file with the same name gets a number. */
+export async function addToScratch(name: string, bytes: Uint8Array): Promise<ScratchFile> {
+  // Characters OneDrive refuses in file names.
+  const base = name.replace(/\.pdf$/i, "").replace(/["*:<>?/\\|]+/g, " ").replace(/^[\s.~]+|[\s.]+$/g, "").slice(0, 150) || "paper";
+  for (let n = 1; n < 100; n++) {
+    const file = `${base}${n > 1 ? ` (${n})` : ""}.pdf`;
+    const path = `${scratchFolder()}/${file}`;
+    let item: drive.DriveItem;
+    try {
+      item = await drive.upload(path, bytes, "new");
+    } catch (err) {
+      if (!isTaken(err)) throw err;
+      item = await drive.getItem(path);
+      // Dropped twice: keep the one that is there.
+      if (item.size !== bytes.length || !sameBytes(await drive.downloadById(item.id), bytes)) continue;
+    }
+    return { id: item.id, name: file, path, webUrl: item.webUrl, lastModified: item.lastModifiedDateTime };
+  }
+  throw new Error(`There are too many files called ${base}.pdf in _Scratch`);
+}
+
+/** The PDF a paper already has, if the file is really there. */
+export async function currentPdf(a: Article): Promise<(drive.DriveItem & { path: string }) | null> {
+  for (const path of new Set([a.pdf_path, pdfPathFor(a)])) {
+    const item = path && (await drive.getItemOrNull(path));
+    if (item) return { ...item, path };
+  }
+  return null;
+}
+
+const split = (path: string) => [path.slice(0, path.lastIndexOf("/")), path.slice(path.lastIndexOf("/") + 1)] as const;
+
+const record = (a: Article, path: string, source: PdfSource) =>
+  commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today(), ...sourceToCheck(source) });
+
+/** Make a waiting PDF the paper's PDF. Fails with (409) when there is one already. */
+export async function fileAs(file: ScratchFile, a: Article, source: PdfSource): Promise<void> {
+  const path = pdfPathFor(a);
+  await drive.moveItem(file.id, ...split(path));
+  await record(a, path, source);
+}
+
+/** Store a file as an extra copy, <citekey>.<source>.pdf, like tools/organise_pdfs.py. */
+async function moveAsExtra(id: string, a: Article, folder: string, kind: string): Promise<drive.DriveItem> {
+  for (let n = 1; ; n++) {
+    try {
+      return await drive.moveItem(id, folder, `${a.citekey}.${kind}${n > 1 ? `.${n}` : ""}.pdf`);
+    } catch (err) {
+      if (!isTaken(err) || n === 50) throw err;
+    }
+  }
+}
+
+/** Keep the paper's PDF, and this one next to it as an extra copy. */
+export async function keepBoth(file: ScratchFile, a: Article, current: { path: string }, source: PdfSource): Promise<void> {
+  await moveAsExtra(file.id, a, split(current.path)[0], source.kind);
+  // The database may not have known about the PDF that was there.
+  if (a.pdf_path !== current.path) await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path: current.path, date: today() });
+}
+
+/** Make this the paper's PDF, and keep the previous one next to it as an extra copy. */
+export async function replaceCurrent(
+  file: ScratchFile,
+  a: Article,
+  current: drive.DriveItem & { path: string },
+  source: PdfSource,
+): Promise<void> {
+  const [folder, name] = split(current.path);
+  let kind = a.pdf_source ?? "tocheck";
+  if (kind === "tocheck") kind = (await classifyPdf(await drive.downloadById(current.id))).kind;
+  const moved = await moveAsExtra(current.id, a, folder, kind);
+  try {
+    await fileAs(file, a, source);
+  } catch (err) {
+    await drive.moveItem(moved.id, folder, name);
+    throw err;
+  }
+}

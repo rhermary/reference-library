@@ -257,6 +257,11 @@ export async function moveItem(id: string, folderPath: string, name: string): Pr
   return res.json();
 }
 
+/** Move a file to the OneDrive recycle bin. */
+export async function removeItem(id: string): Promise<void> {
+  await graph(`${GRAPH}/me/drive/items/${id}`, { method: "DELETE" });
+}
+
 /** Every PDF anywhere inside the app folder. */
 export async function listPdfs(onProgress?: (n: number) => void): Promise<FileEntry[]> {
   const out: FileEntry[] = [];

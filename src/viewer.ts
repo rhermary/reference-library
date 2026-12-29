@@ -31,6 +31,9 @@ export const hooks = {
   closed: () => {},
 };
 
+/** Set while showing a PDF that isn't in the library yet: no note, and something to do after. */
+let afterPreview: (() => void) | null = null;
+
 export function currentDoc(): pdfjs.PDFDocumentProxy | null {
   return doc;
 }
@@ -54,6 +57,14 @@ async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: str
 export function showViewer(title: string): void {
   $("viewer").hidden = false;
   $("viewer-title").textContent = title;
+  $("viewer-note").hidden = afterPreview !== null;
+}
+
+/** Look at a PDF that isn't in the library yet. */
+export async function previewPdf(path: string, title: string, onClose: () => void): Promise<void> {
+  if (!$("viewer").hidden) closeViewer();
+  afterPreview = onClose;
+  await openViewer(path, title);
 }
 
 /** Open a PDF stored in OneDrive. */
@@ -90,6 +101,9 @@ export function closeViewer(): void {
   $("viewer-pages").innerHTML = "";
   $("viewer").hidden = true;
   hooks.closed();
+  const after = afterPreview;
+  afterPreview = null;
+  after?.();
 }
 
 /** Create one placeholder per page at the right size; draw them lazily. */

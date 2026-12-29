@@ -5,11 +5,13 @@ import * as onedrive from "./onedrive";
 
 export { ConflictError, openInOneDrive, type DriveItem, type FileEntry } from "./onedrive";
 
-type Backend = Pick<typeof onedrive, "getItem" | "downloadById" | "upload" | "moveItem" | "listPdfs" | "listFolder">;
+type Backend = Pick<typeof onedrive, "getItem" | "downloadById" | "upload" | "moveItem" | "removeItem" | "listPdfs" | "listFolder">;
 
 let backend: Backend = onedrive;
 /** Shown to the user. */
 export let place = "OneDrive";
+/** OneDrive has a recycle bin; files removed from a local folder are gone. */
+export const hasRecycleBin = () => backend === onedrive;
 
 export function useFolder(handle: FileSystemDirectoryHandle): void {
   folder.setRoot(handle);
@@ -21,6 +23,7 @@ export const getItem: Backend["getItem"] = (...a) => backend.getItem(...a);
 export const downloadById: Backend["downloadById"] = (...a) => backend.downloadById(...a);
 export const upload: Backend["upload"] = (...a) => backend.upload(...a);
 export const moveItem: Backend["moveItem"] = (...a) => backend.moveItem(...a);
+export const removeItem: Backend["removeItem"] = (...a) => backend.removeItem(...a);
 export const listPdfs: Backend["listPdfs"] = (...a) => backend.listPdfs(...a);
 export const listFolder: Backend["listFolder"] = (...a) => backend.listFolder(...a);
 

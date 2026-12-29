@@ -26,6 +26,18 @@ go straight from your browser to Microsoft; the app's host only serves static fi
   that text is the list as it was when the map was last saved.
 - Mind maps are Obsidian canvases in `Maps/<project>/<name>.canvas`. Maps directly in `Maps/` belong to no project.
 
+## Adding papers from PDFs
+
+Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can
+deal with them later; **PDFs to add** in the header lists what is waiting, including files you put in that folder yourself.
+The app reads each first page (title, arXiv id, DOI), looks in your library, then online. Then, with one click:
+
+- **New paper:** it is added, and the PDF moves to `PDFs/<VENUE>-<YEAR>/<citekey>.pdf`.
+- **Already in the library, without a PDF:** the PDF is attached to it.
+- **Already there, with another PDF:** keep both (you choose which one opens; the other stays next to it as
+  `<citekey>.<source>.pdf`) or delete the new one. An exact copy is pointed out.
+- **Not sure:** you pick the paper from the suggestions, your library, or an online search.
+
 ## Working in a local folder
 
 In Chrome or Edge on a computer, **Open a folder** (on the start page, or in Settings) works on a copy

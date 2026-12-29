@@ -340,18 +340,72 @@ export class Library {
     return this.value("SELECT 1 FROM articles WHERE citekey = ? LIMIT 1", [citekey]) !== undefined;
   }
 
+  /** Every title in comparable form. Built once: comparing ~50k titles is cheap, preparing them isn't. */
+  private titles: { citekey: string; title: string; norm: string }[] | null = null;
+
+  private titleIndex() {
+    this.titles ??= this.rows<{ citekey: string; title: string }>("SELECT citekey, title FROM articles").map((r) => ({
+      ...r,
+      norm: normTitle(r.title ?? ""),
+    }));
+    return this.titles;
+  }
+
+  private getAll(list: { citekey: string; title: string }[]): Article[] {
+    return list.map((r) => this.get(r.citekey, r.title)).filter((a) => a !== undefined);
+  }
+
   /** Papers that are probably the same one: same citekey or same title. */
   findDuplicates(citekey: string, title: string): Article[] {
-    const norm = normTitle(title);
     const found = this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ?`, [citekey]);
-    // Compare normalised titles in JS: cheap enough for ~50k rows, done once per add.
-    for (const r of this.rows<{ citekey: string; title: string }>("SELECT citekey, title FROM articles")) {
-      if (normTitle(r.title) === norm && !found.some((f) => f.citekey === r.citekey && f.title === r.title)) {
-        const a = this.get(r.citekey, r.title);
-        if (a) found.push(a);
-      }
+    return [...found, ...this.byNormTitle([normTitle(title)]).filter((a) => !found.some((f) => f.citekey === a.citekey && f.title === a.title))];
+  }
+
+  /** Papers whose title is one of these, as given by normTitle(). */
+  byNormTitle(norms: string[]): Article[] {
+    const wanted = new Set(norms.filter(Boolean));
+    return wanted.size ? this.getAll(this.titleIndex().filter((t) => wanted.has(t.norm))) : [];
+  }
+
+  /** Papers whose title is in this text (also from normTitle()): the longest title, in all its versions. */
+  titlesInside(text: string, minLength: number): Article[] {
+    if (!text) return [];
+    let best: { citekey: string; title: string; norm: string }[] = [];
+    for (const t of this.titleIndex()) {
+      if (t.norm.length < Math.max(minLength, best[0]?.norm.length ?? 0) || !text.includes(t.norm)) continue;
+      if (t.norm === best[0]?.norm) best.push(t);
+      else if (t.norm.length > (best[0]?.norm.length ?? 0)) best = [t];
     }
-    return found;
+    return this.getAll(best);
+  }
+
+  /** Papers whose title has nearly the same words, closest first. */
+  similarTitles(title: string, limit = 3): Article[] {
+    const words = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    const mine = words(title);
+    if (mine.size < 4) return [];
+    const length = normTitle(title).length;
+    const close: { citekey: string; title: string; score: number }[] = [];
+    for (const t of this.titleIndex()) {
+      if (t.norm.length < length * 0.6 || t.norm.length > length * 1.6) continue;
+      const theirs = words(t.title);
+      let common = 0;
+      for (const w of theirs) if (mine.has(w)) common++;
+      const score = common / (mine.size + theirs.size - common);
+      if (score >= 0.7) close.push({ citekey: t.citekey, title: t.title, score });
+    }
+    return this.getAll(close.sort((a, b) => b.score - a.score).slice(0, limit));
+  }
+
+  /** Papers a PDF with this name (without .pdf) belongs to: a citekey or the crawler's file name. */
+  byFileName(name: string): Article[] {
+    return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? COLLATE NOCASE OR f.name = ? COLLATE NOCASE`, [name, name]);
+  }
+
+  /** Papers whose page or online PDF has this arXiv id or DOI in its address. */
+  byLink(id: string): Article[] {
+    const like = `%${id.replace(/[\\%_]/g, "\\$&")}%`;
+    return this.rows<Article>(`${Library.SELECT} WHERE a.link LIKE ? ESCAPE '\\' OR a.PDF_link LIKE ? ESCAPE '\\'`, [like, like]);
   }
 
   /** Every way a PDF filename might refer to an article: citekey or the crawler's file name. */
@@ -386,6 +440,7 @@ export class Library {
         break;
       case "add": {
         const a = change.article;
+        this.titles = null;
         this.db.run(
           `INSERT OR IGNORE INTO articles
              (citekey, read, title, authors, link, venue, year, PDF_link, tags, insertion_type, insertion_date)

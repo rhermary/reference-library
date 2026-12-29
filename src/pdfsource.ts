@@ -1,6 +1,7 @@
 // Where a PDF comes from (official proceedings, arXiv, a submission…), read from
 // the text of its first page. Rules: shared/pdf-sources.json.
 
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import data from "../shared/pdf-sources.json";
 
 export type SourceKind = "official" | "arxiv" | "submission" | "unknown" | "tocheck";
@@ -46,21 +47,28 @@ export const SOURCE_LABELS: Record<SourceKind, string> = {
   tocheck: "To check",
 };
 
-/** Read page 1 of a PDF with pdf.js (loaded on demand) and classify it. */
-export async function classifyPdf(bytes: Uint8Array): Promise<PdfSource> {
+/** Open a PDF with pdf.js (loaded on demand), and close it again after. */
+export async function withPdf<T>(bytes: Uint8Array, use: (doc: PDFDocumentProxy) => Promise<T>): Promise<T> {
   const pdfjs = await import("pdfjs-dist");
   const { default: workerUrl } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  // pdf.js takes ownership of the buffer it is given, so pass a copy.
   const task = pdfjs.getDocument({ data: bytes.slice() });
   try {
-    const doc = await task.promise;
-    const page = await doc.getPage(1);
-    const content = await page.getTextContent();
-    const text = content.items.map((i) => ("str" in i ? i.str : "")).join(" ");
-    return classifyText(text);
-  } catch {
-    return { kind: "unknown", detail: "unreadable" };
+    return await use(await task.promise);
   } finally {
     void task.destroy();
+  }
+}
+
+/** Read page 1 of a PDF and classify it. */
+export async function classifyPdf(bytes: Uint8Array): Promise<PdfSource> {
+  try {
+    return await withPdf(bytes, async (doc) => {
+      const content = await (await doc.getPage(1)).getTextContent();
+      return classifyText(content.items.map((i) => ("str" in i ? i.str : "")).join(" "));
+    });
+  } catch {
+    return { kind: "unknown", detail: "unreadable" };
   }
 }

@@ -161,9 +161,14 @@ export async function moveItem(id: string, folderPath: string, name: string): Pr
   const moved = await upload(target, await downloadById(id));
   // Only remove the original once the copy is complete.
   if (moved.size !== size) throw new Error(`"${id}" could not be copied completely`);
-  const [from, oldName] = parts(id);
-  await (await dir(from)).removeEntry(oldName);
+  await removeItem(id);
   return moved;
+}
+
+/** Delete a file, for good. */
+export async function removeItem(id: string): Promise<void> {
+  const [folder, name] = parts(id);
+  await (await dir(folder)).removeEntry(name);
 }
 
 /** Everything in a folder, skipping hidden files and the browser's own temporary ones. */

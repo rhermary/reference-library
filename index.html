@@ -32,6 +32,7 @@
       <h1><img class="icon" src="/icon.svg" alt="Reference Library" /></h1>
       <span id="sync" class="sync" hidden></span>
       <button id="save" hidden>Save<span class="wide"> now</span></button>
+      <button id="inbox-btn" class="ghost" hidden></button>
       <button id="add-btn" hidden>+ Add<span class="wide"> paper</span></button>
     </header>
 
@@ -121,6 +122,10 @@
     </dialog>
     <dialog class="panel">
       <button class="panel-close ghost small" aria-label="Close">✕</button>
+      <div id="inbox"></div>
+    </dialog>
+    <dialog class="panel">
+      <button class="panel-close ghost small" aria-label="Close">✕</button>
       <div id="add"></div>
     </dialog>
 
@@ -160,6 +165,8 @@
       </div>
       <div id="maps-body"></div>
     </div>
+
+    <div id="drop-hint" popover="manual" hidden><p>Drop PDFs to add them to your library</p></div>
 
     <datalist id="tag-list"></datalist>
     <script type="module" src="/src/main.ts"></script>

@@ -6,7 +6,9 @@ import type { Article } from "../db";
 import * as drive from "../drive";
 import { queryFromFileName } from "../lookup";
 import { pdfPathFor } from "../pdf";
+import { scratchFolder } from "../scratch";
 import { openAdd } from "./add";
+import { openInbox } from "./inbox";
 
 interface Planned {
   file: drive.FileEntry;
@@ -35,6 +37,7 @@ export async function openOrganise(): Promise<void> {
   let inPlace = 0;
   const known: { citekey: string; title: string; path: string }[] = [];
   let extra = 0;
+  let waiting = 0;
   for (const file of files) {
     const base = file.name.replace(/\.pdf$/i, "").toLowerCase();
     // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
@@ -43,6 +46,10 @@ export async function openOrganise(): Promise<void> {
       continue;
     }
     const article = index.get(base);
+    if (!article && file.path.startsWith(`${scratchFolder()}/`)) {
+      waiting++;
+      continue;
+    }
     if (!article) {
       unmatched.push(file);
       continue;
@@ -58,16 +65,21 @@ export async function openOrganise(): Promise<void> {
   }
   // One change for all of them: tens of thousands of PDFs must not mean tens of thousands of saves.
   if (known.length) await commit({ kind: "pdfs", items: known, date: today() });
-  render(files.length, inPlace, extra);
+  render(files.length, inPlace, extra, waiting);
 }
 
-function render(total: number, inPlace: number, extra: number) {
+function render(total: number, inPlace: number, extra: number, waiting: number) {
   const el = $("organise");
   el.innerHTML = `
     <h2>Organise PDFs</h2>
     <p class="muted">${total} PDFs found: ${inPlace} already in place, ${planned.length} to move, ${unmatched.length} not matched${
       extra ? `, ${extra} extra copies (e.g. an arXiv version next to the official one)` : ""
     }.</p>
+    ${
+      waiting
+        ? `<p>${waiting} waiting in <code>${esc(scratchFolder())}</code>. <button class="ghost small" id="org-inbox">Find their papers</button></p>`
+        : ""
+    }
     ${
       planned.length
         ? `<h3>Moves</h3>
@@ -97,6 +109,7 @@ function render(total: number, inPlace: number, extra: number) {
     <button class="ghost" id="org-close">Close</button>`;
 
   $("org-close").onclick = () => closePanel("organise");
+  document.getElementById("org-inbox")?.addEventListener("click", () => void openInbox());
   const run = document.getElementById("org-run");
   if (run) run.onclick = () => void runMoves(run as HTMLButtonElement);
 
