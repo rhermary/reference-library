@@ -1,9 +1,9 @@
 // "Add paper": paste a link, id or title, pick the right match, check the
 // details, attach the PDF and save.
 
+import { acronym, hasAcronym } from "../venues";
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { uniqueCitekey, makeCitekey } from "../citekey";
-import { acronym, hasAcronym } from "../venues";
 import { splitList, type Article, type NewArticle } from "../db";
 import { lookup, toBibtex, type Candidate } from "../lookup";
 import { attachPdf, pdfPathFor } from "../pdf";
