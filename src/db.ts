@@ -6,6 +6,7 @@
 //   pdf_files        where each paper's PDF is in OneDrive
 //   projects         research projects / topics
 //   article_projects which papers belong to which projects (many-to-many)
+//   citekey_renames  citekeys changed by tools/unique_citekeys.py
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
@@ -156,6 +157,22 @@ export class Library {
     return lib;
   }
 
+  private renames = new Map<string, string>();
+
+  /** The change with the paper's present citekey, if it was made before tools/unique_citekeys.py renamed it. */
+  private renamed<T extends { citekey: string; title: string }>(p: T): T {
+    const citekey = this.renames.get(JSON.stringify([p.citekey, p.title]));
+    return citekey ? { ...p, citekey } : p;
+  }
+
+  private withRenames(c: Change): Change {
+    if (!this.renames.size) return c;
+    if (c.kind === "add") return { ...c, article: this.renamed(c.article) };
+    if (c.kind === "highlight") return { ...c, highlight: this.renamed(c.highlight) };
+    if (c.kind === "pdfs") return { ...c, items: c.items.map((i) => this.renamed(i)) };
+    return "citekey" in c ? this.renamed(c) : c;
+  }
+
   private ensureSchema(): void {
     this.db.run(`
       CREATE TABLE IF NOT EXISTS pdf_files(
@@ -170,7 +187,12 @@ export class Library {
       CREATE TABLE IF NOT EXISTS article_projects(
         citekey TEXT, title TEXT, project_id INTEGER REFERENCES projects(id),
         PRIMARY KEY(citekey, title, project_id));
+      CREATE TABLE IF NOT EXISTS citekey_renames(
+        old TEXT, title TEXT, new TEXT, PRIMARY KEY(old, title));
     `);
+    for (const r of this.rows<{ old: string; title: string; new: string }>("SELECT old, title, new FROM citekey_renames")) {
+      this.renames.set(JSON.stringify([r.old, r.title]), r.new);
+    }
     // Columns added after the table was first created.
     const cols = new Set(this.rows<{ name: string }>("PRAGMA table_info(pdf_files)").map((c) => c.name));
     for (const col of ["source", "source_detail"]) {
@@ -336,8 +358,9 @@ export class Library {
     );
   }
 
+  /** Whether a citekey is taken. Case is ignored: notes and PDFs are named by citekey, and on a Mac or OneDrive a.pdf is A.pdf. */
   hasCitekey(citekey: string): boolean {
-    return this.value("SELECT 1 FROM articles WHERE citekey = ? LIMIT 1", [citekey]) !== undefined;
+    return this.value("SELECT 1 FROM articles WHERE citekey = ? COLLATE NOCASE LIMIT 1", [citekey]) !== undefined;
   }
 
   /** Every title in comparable form. Built once: comparing ~50k titles is cheap, preparing them isn't. */
@@ -411,17 +434,18 @@ export class Library {
   /** Every way a PDF filename might refer to an article: citekey or the crawler's file name. */
   pdfNameIndex(): Map<string, Article> {
     const index = new Map<string, Article>();
-    for (const a of this.rows<Article>(Library.SELECT)) {
-      index.set(a.citekey.toLowerCase(), a);
-      if (a.filename) index.set(a.filename.toLowerCase(), a);
-    }
+    const all = this.rows<Article>(Library.SELECT);
+    // The crawler's names go last, so they win: Li2024ASO.pdf can be a crawled file of a paper whose citekey changed.
+    for (const a of all) index.set(a.citekey.toLowerCase(), a);
+    for (const a of all) if (a.filename) index.set(a.filename.toLowerCase(), a);
     return index;
   }
 
   /** Goes up with every change, so views know when to look papers up again. */
   version = 0;
 
-  apply(change: Change): void {
+  apply(original: Change): void {
+    const change = this.withRenames(original);
     this.version++;
     switch (change.kind) {
       case "status":

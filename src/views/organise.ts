@@ -1,5 +1,5 @@
 // "Organise PDFs": find every PDF in the app folder, match it to a reference,
-// and move it to PDFs/<VENUE>-<YEAR>/<citekey>.pdf after showing the plan.
+// and move it to PDFs/<VENUE>-<YEAR>/<letter>/<citekey>.pdf after showing the plan.
 
 import { $, app, commit, esc, lib, closePanel, showPanel, today } from "../app";
 import type { Article } from "../db";
@@ -14,6 +14,8 @@ interface Planned {
   file: drive.FileEntry;
   article: Article;
   target: string;
+  /** An extra copy, <citekey>.<source>[.n].pdf: it follows the paper's PDF, but isn't the one that opens. */
+  extra?: boolean;
 }
 
 let planned: Planned[] = [];
@@ -41,8 +43,14 @@ export async function openOrganise(): Promise<void> {
   for (const file of files) {
     const base = file.name.replace(/\.pdf$/i, "").toLowerCase();
     // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
-    if (/\.(official|arxiv|submission|unknown|tocheck)(\.\d+)?$/.test(base)) {
+    const copy = base.match(/^(.+)\.(official|arxiv|submission|unknown|tocheck)(\.\d+)?$/);
+    if (copy) {
       extra++;
+      const paper = lib().byCitekey(index.get(copy[1])?.citekey ?? "");
+      if (paper?.citekey.toLowerCase() === copy[1]) {
+        const target = `${pdfPathFor(paper).replace(/\/[^/]*$/, "")}/${file.name}`;
+        if (target !== file.path) planned.push({ file, article: paper, target, extra: true });
+      }
       continue;
     }
     const article = index.get(base);
@@ -149,8 +157,7 @@ function showMatches(i: number, text: string) {
 }
 
 /** Move a PDF to its place; returns where it is now. */
-async function move(file: drive.FileEntry, article: Article): Promise<string> {
-  const target = pdfPathFor(article);
+async function move(file: drive.FileEntry, target: string): Promise<string> {
   const folder = target.slice(0, target.lastIndexOf("/"));
   const name = target.slice(target.lastIndexOf("/") + 1);
   try {
@@ -163,7 +170,7 @@ async function move(file: drive.FileEntry, article: Article): Promise<string> {
 }
 
 async function moveOne(file: drive.FileEntry, article: Article): Promise<void> {
-  const path = await move(file, article);
+  const path = await move(file, pdfPathFor(article));
   await commit({ kind: "pdf", citekey: article.citekey, title: article.title, path, date: today() });
   app.refresh();
 }
@@ -180,7 +187,8 @@ async function runMoves(button: HTMLButtonElement) {
   };
   for (const p of planned) {
     try {
-      batch.push({ citekey: p.article.citekey, title: p.article.title, path: await move(p.file, p.article) });
+      const path = await move(p.file, p.target);
+      if (!p.extra) batch.push({ citekey: p.article.citekey, title: p.article.title, path });
     } catch (err) {
       failed.push(`${p.file.path}: ${(err as Error).message}`);
     }

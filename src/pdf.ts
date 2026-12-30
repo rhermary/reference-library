@@ -1,4 +1,4 @@
-// Storing and opening PDFs in OneDrive: PDFs/<VENUE>-<YEAR>/<citekey>.pdf
+// Storing and opening PDFs in OneDrive: PDFs/<VENUE>-<YEAR>/<letter>/<citekey>.pdf
 
 import { commit, pdfRoot, today } from "./app";
 import type { Article } from "./db";
@@ -7,7 +7,7 @@ import * as drive from "./drive";
 import { classifyPdf, type PdfSource } from "./pdfsource";
 
 export function pdfPathFor(a: Pick<Article, "citekey" | "venue" | "year">): string {
-  return `${pdfFolderFor(a.venue, a.year, pdfRoot())}/${a.citekey}.pdf`;
+  return `${pdfFolderFor(a, pdfRoot())}/${a.citekey}.pdf`;
 }
 
 /** PDFs that don't come from a venue crawl are confirmed by hand; page 1 only suggests a source. */

@@ -16,7 +16,7 @@ export interface Candidate {
   source: "dblp" | "openalex";
 }
 
-import { shortVenue } from "./venues";
+import { acronym, isAcronym, shortVenue } from "./venues";
 
 const DBLP = "https://dblp.org";
 
@@ -69,14 +69,22 @@ export async function searchDblp(query: string, max = 8): Promise<Candidate[]> {
 const OPENALEX = "https://api.openalex.org";
 const OA_FIELDS = "select=title,publication_year,primary_location,locations,authorships,doi,ids";
 
+/** OpenAlex names a source twice; the name in the proceedings often has the acronym the other one lacks. */
+function openAlexVenue(loc: any): string {
+  const names = [loc.source?.display_name, loc.raw_source_name].filter(Boolean).map((n: string) => shortVenue(n));
+  return names.find(isAcronym) ?? names.find((n) => /\([A-Z]/.test(n)) ?? names[0] ?? "";
+}
+
 function fromOpenAlex(w: any): Candidate {
-  const loc = w.primary_location ?? {};
+  // The main location can be a preprint server although the paper was published: prefer the conference or journal.
+  const published = (w.locations ?? []).find((l: any) => l.source && l.source.type !== "repository");
+  const loc = w.primary_location?.source && w.primary_location.source.type !== "repository" ? w.primary_location : (published ?? w.primary_location ?? {});
   const arxivUrl: string | undefined = w.ids?.arxiv;
   const pdf = loc.pdf_url || (w.locations ?? []).find((l: any) => l.pdf_url)?.pdf_url || "";
   return {
     title: (w.title ?? "").trim(),
     authors: (w.authorships ?? []).map((a: any) => a.author?.display_name ?? "").filter(Boolean),
-    venue: shortVenue(loc.source?.display_name ?? ""),
+    venue: openAlexVenue(loc),
     year: w.publication_year ?? 0,
     doi: w.doi?.replace("https://doi.org/", ""),
     link: loc.landing_page_url || arxivUrl || w.doi || "",
@@ -169,10 +177,14 @@ export function toBibtex(a: {
   return lines.join("\n");
 }
 
-/** The folder a paper's PDF goes in: PDFs/<VENUE>-<YEAR>. */
-export function pdfFolderFor(venue: string | null, year: number | null, root = "PDFs"): string {
-  const v = (shortVenue(venue) || "Other").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
-  return `${root}/${v}-${year || "unknown"}`;
+/**
+ * The folder a paper's PDF goes in: PDFs/<VENUE>-<YEAR>/<first letter of the citekey>,
+ * or PDFs/Others/<letter> without a venue. Same as folder_for() in tools/organise_pdfs.py.
+ */
+export function pdfFolderFor(a: { citekey: string; venue: string | null; year: number | null }, root = "PDFs"): string {
+  const v = acronym(a.venue).replace(/[\\/:*?"<>|#%\s]+/g, "-");
+  const letter = /^[a-z]/i.test(a.citekey) ? a.citekey[0].toUpperCase() : "0-9";
+  return `${root}/${v ? `${v}-${a.year || "unknown"}` : "Others"}/${letter}`;
 }
 
 /**

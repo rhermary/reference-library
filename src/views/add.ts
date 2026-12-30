@@ -1,6 +1,7 @@
 // "Add paper": paste a link, id or title, pick the right match, check the
 // details, attach the PDF and save.
 
+import { acronym, hasAcronym } from "../venues";
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { uniqueCitekey, makeCitekey } from "../citekey";
 import { normTitle, splitList, type Article, type NewArticle } from "../db";
@@ -100,6 +101,8 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
         <label class="grow">Venue<input name="venue" value="${esc(c.venue)}" placeholder="CVPR, NeurIPS, arXiv…" /></label>
         <label>Year<input name="year" type="number" required value="${c.year || ""}" /></label>
       </div>
+      <p class="muted" id="add-venue" hidden>I don't know the acronym of this venue. It names the PDF folder, so check it:
+        <input id="add-acronym" size="12" /> <button type="button" class="ghost small" id="add-acronym-use">Use it as the venue</button></p>
       <label>Citekey<input name="citekey" required value="${esc(key)}" /></label>
       <label>Paper page<input name="link" value="${esc(c.link)}" /></label>
       <label>Online PDF<input name="pdfLink" value="${esc(c.pdfLink)}" /></label>
@@ -139,6 +142,18 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
     }
     const path = $("add-path");
     if (path) path.textContent = `Saved as ${pdfPathFor({ citekey: val("citekey"), venue: val("venue"), year: Number(val("year")) })}`;
+  };
+  const venue = form.elements.namedItem("venue") as HTMLInputElement;
+  const venueUnknown = () => venue.value.trim() !== "" && !hasAcronym(venue.value);
+  const askAcronym = () => {
+    $("add-venue").hidden = !venueUnknown();
+    ($("add-acronym") as HTMLInputElement).value = acronym(venue.value);
+  };
+  venue.addEventListener("input", askAcronym);
+  askAcronym();
+  $("add-acronym-use").onclick = () => {
+    venue.value = ($("add-acronym") as HTMLInputElement).value.trim();
+    venue.dispatchEvent(new Event("input"));
   };
   for (const n of ["title", "authors", "year", "venue"]) (form.elements.namedItem(n) as HTMLInputElement).addEventListener("input", updateKey);
   updateKey();
@@ -189,7 +204,15 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const citekey = val("citekey");
-    if (library.hasCitekey(citekey) && !confirm(`${citekey} is already used. Add anyway?`)) return;
+    if (library.hasCitekey(citekey)) {
+      alert(`${citekey} is already used. Citekeys must be unique: change it, e.g. to ${uniqueCitekey(citekey, (k) => library.hasCitekey(k))}.`);
+      return;
+    }
+    if (venueUnknown()) {
+      $("add-venue").scrollIntoView({ block: "center" });
+      $("add-acronym").focus();
+      return;
+    }
     const article: NewArticle = {
       citekey,
       title: val("title"),
