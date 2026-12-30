@@ -8,6 +8,7 @@ const GRAPH_BETA = "https://graph.microsoft.com/beta";
 const SIMPLE_UPLOAD_LIMIT = 4 * 1024 * 1024;
 /** Upload session chunks must be multiples of 320 KiB. 32 x 320 KiB = 10 MiB. */
 const CHUNK = 32 * 320 * 1024;
+const MAX_RETRIES = 6;
 
 export interface DriveItem {
   id: string;
@@ -50,7 +51,15 @@ async function graph(url: string, init: RequestInit = {}): Promise<Response> {
   const token = await getToken();
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(url, { ...init, headers });
+  let res = await fetch(url, { ...init, headers });
+  // Too many requests, or OneDrive is busy: wait as long as it asks, then try again.
+  for (let attempt = 0; [429, 503, 504].includes(res.status) && attempt < MAX_RETRIES; attempt++) {
+    const seconds = Number(res.headers.get("Retry-After")) || 2 ** (attempt + 1);
+    await new Promise((done) => setTimeout(done, Math.min(seconds, 300) * 1000));
+    // The wait can outlast the token.
+    headers.set("Authorization", `Bearer ${await getToken()}`);
+    res = await fetch(url, { ...init, headers });
+  }
   if (res.status === 412) throw new ConflictError();
   if (!res.ok) {
     let detail = "";
@@ -223,38 +232,66 @@ export async function getItemOrNull(path: string): Promise<DriveItem | null> {
   }
 }
 
-/** Create a folder path (like mkdir -p). */
-export async function ensureFolder(path: string): Promise<void> {
-  let parent = "";
-  for (const name of path.split("/").filter(Boolean)) {
-    const here = parent ? `${parent}/${name}` : name;
-    if (!(await getItemOrNull(here))) {
-      const url = parent ? `${itemUrl(parent)}/children` : `${GRAPH}/me/drive/special/approot/children`;
-      try {
-        await graph(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }),
-        });
-      } catch (err) {
-        // Created meanwhile by another request: fine.
-        if (!String((err as Error).message).includes("(409)")) throw err;
-      }
-    }
-    parent = here;
+const failedWith = (err: unknown, status: number) => String((err as Error).message).includes(`(${status})`);
+
+/** Ids of folders already found or created, so that moving many files doesn't look them up each time. */
+const folderIds = new Map<string, Promise<string>>();
+
+/** The id of a folder, created with its parents if needed (like mkdir -p). */
+function ensureFolder(path: string): Promise<string> {
+  const key = path.split("/").filter(Boolean).join("/");
+  let id = folderIds.get(key);
+  if (!id) {
+    id = findOrCreate(key);
+    folderIds.set(key, id);
+    id.catch(() => folderIds.delete(key));
+  }
+  return id;
+}
+
+async function findOrCreate(path: string): Promise<string> {
+  if (!path) return (await getAppFolder()).id;
+  const existing = await getItemOrNull(path);
+  if (existing) return existing.id;
+  const cut = path.lastIndexOf("/");
+  const parent = await ensureFolder(path.slice(0, Math.max(cut, 0)));
+  try {
+    // By the parent's id: personal OneDrive answers 400 when the parent is given as a path.
+    const res = await graph(`${GRAPH}/me/drive/items/${parent}/children`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: path.slice(cut + 1), folder: {} }),
+    });
+    return (await res.json()).id;
+  } catch (err) {
+    // 409: created meanwhile by another request, fine.
+    if (failedWith(err, 400)) {
+      // Uploading a file creates the folders on its way. The file itself isn't needed.
+      const file = await send(`${path}/new-folder.txt`, new TextEncoder().encode("Temporary file, safe to delete."), "replace");
+      await removeItem(file.id);
+    } else if (!failedWith(err, 409)) throw err;
+    return (await getItem(path)).id;
   }
 }
 
 /** Move and/or rename a file. Fails rather than overwrite an existing file. */
 export async function moveItem(id: string, folderPath: string, name: string): Promise<DriveItem> {
-  await ensureFolder(folderPath);
-  const folder = await getItem(folderPath);
-  const res = await graph(`${GRAPH}/me/drive/items/${id}?@microsoft.graph.conflictBehavior=fail`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ parentReference: { id: folder.id }, name }),
-  });
-  return res.json();
+  const patch = async (query: string) =>
+    graph(`${GRAPH}/me/drive/items/${id}${query}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parentReference: { id: await ensureFolder(folderPath) }, name }),
+    });
+  try {
+    return await (await patch("?@microsoft.graph.conflictBehavior=fail")).json();
+  } catch (err) {
+    // The folder may have been removed since we looked it up.
+    folderIds.clear();
+    if (!failedWith(err, 400)) throw err;
+    // In case it is the option that is refused, make sure ourselves that nothing is overwritten.
+    if (await getItemOrNull(`${folderPath}/${name}`)) throw new Error(`"${folderPath}/${name}" already exists (409)`);
+    return (await patch("")).json();
+  }
 }
 
 /** Move a file to the OneDrive recycle bin. */

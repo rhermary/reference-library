@@ -18,6 +18,9 @@ interface Planned {
   extra?: boolean;
 }
 
+/** Moves that may fail in a row before giving up on the rest. */
+const STOP_AFTER = 10;
+
 let planned: Planned[] = [];
 let unmatched: drive.FileEntry[] = [];
 
@@ -182,24 +185,34 @@ async function runMoves(button: HTMLButtonElement) {
   const failed: string[] = [];
   let batch: { citekey: string; title: string; path: string }[] = [];
   const flush = async () => {
-    if (batch.length) await commit({ kind: "pdfs", items: batch, date: today() });
+    const items = batch;
     batch = [];
+    if (items.length) await commit({ kind: "pdfs", items, date: today() });
   };
-  for (const p of planned) {
-    try {
-      const path = await move(p.file, p.target);
-      if (!p.extra) batch.push({ citekey: p.article.citekey, title: p.article.title, path });
-    } catch (err) {
-      failed.push(`${p.file.path}: ${(err as Error).message}`);
+  // Several at once, since each move mostly waits for OneDrive. Stop if nothing works.
+  const queue = [...planned];
+  let failuresInARow = 0;
+  const work = async () => {
+    for (let p = queue.shift(); p && failuresInARow < STOP_AFTER; p = queue.shift()) {
+      try {
+        const path = await move(p.file, p.target);
+        if (!p.extra) batch.push({ citekey: p.article.citekey, title: p.article.title, path });
+        failuresInARow = 0;
+      } catch (err) {
+        failed.push(`${p.file.path}: ${(err as Error).message}`);
+        failuresInARow++;
+      }
+      done++;
+      if (batch.length >= 50) await flush();
+      progress.textContent = `${done} / ${planned.length} done${failed.length ? `, ${failed.length} failed` : ""}…`;
     }
-    done++;
-    if (batch.length >= 50) await flush();
-    progress.textContent = `${done} / ${planned.length} moved${failed.length ? `, ${failed.length} failed` : ""}…`;
-  }
+  };
+  await Promise.all(Array.from({ length: 4 }, work));
+  const stopped = failuresInARow >= STOP_AFTER && done < planned.length;
   await flush();
   app.refresh();
-  progress.innerHTML = `Done. ${done - failed.length} moved.${
-    failed.length ? `<br>Failed:<br>${failed.map(esc).join("<br>")}` : ""
+  progress.innerHTML = `${stopped ? `Stopped, because ${STOP_AFTER} moves in a row failed.` : "Done."} ${done - failed.length} moved.${
+    failed.length ? `<br>Failed:<br>${failed.slice(0, 50).map(esc).join("<br>")}` : ""
   }`;
   await app.store?.save();
 }
