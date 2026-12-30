@@ -3,10 +3,10 @@
 
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { uniqueCitekey, makeCitekey } from "../citekey";
+import { acronym, hasAcronym } from "../venues";
 import { splitList, type Article, type NewArticle } from "../db";
 import { lookup, toBibtex, type Candidate } from "../lookup";
 import { attachPdf, pdfPathFor } from "../pdf";
-import { acronym, isAcronym, shortVenue } from "../venues";
 
 let candidates: Candidate[] = [];
 
@@ -126,7 +126,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
     if (path) path.textContent = `Saved as ${pdfPathFor({ citekey: val("citekey"), venue: val("venue"), year: Number(val("year")) })}`;
   };
   const venue = form.elements.namedItem("venue") as HTMLInputElement;
-  const venueUnknown = () => venue.value.trim() !== "" && !isAcronym(shortVenue(venue.value));
+  const venueUnknown = () => venue.value.trim() !== "" && !hasAcronym(venue.value);
   const askAcronym = () => {
     $("add-venue").hidden = !venueUnknown();
     ($("add-acronym") as HTMLInputElement).value = acronym(venue.value);

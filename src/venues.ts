@@ -18,6 +18,9 @@ export function shortVenue(venue: string | null | undefined): string {
 /** Whether a short name can be a folder name as it is: "CVPR", "CVPRW-VAND", but not "Journal of Official Statistics". */
 export const isAcronym = (v: string): boolean => /^[^\s./\\]+$/.test(v);
 
+/** Whether the acronym of a venue is known, so acronym() has nothing to guess. */
+export const hasAcronym = (venue: string): boolean => isAcronym(shortVenue(venue));
+
 /** The acronym for a venue, guessed when no rule gives one. Same as acronym() in tools/organise_pdfs.py. */
 export function acronym(venue: string | null | undefined): string {
   const v = shortVenue(venue);

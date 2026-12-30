@@ -34,6 +34,7 @@
     ["proc(\\.|eedings of the) vldb endow", "i", "PVLDB"],
     ["^vldb j", "i", "VLDBJ"],
     ["very large data bases", "i", "VLDB"],
+    ["aerospace conference", "i", "Aerospace"],
     ["acta astronautica", "i", "ActaAstro"],
     ["^(applied sciences|appl(\\.|ied) sci\\.?)", "i", "ApplSci"],
     ["artif(\\.|icial) intell(\\.|igence) rev", "i", "AIR"],
