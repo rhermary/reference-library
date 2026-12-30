@@ -3,17 +3,34 @@
 
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { uniqueCitekey, makeCitekey } from "../citekey";
-import { splitList, type Article, type NewArticle } from "../db";
+import { normTitle, splitList, type Article, type NewArticle } from "../db";
 import { lookup, toBibtex, type Candidate } from "../lookup";
 import { attachPdf, pdfPathFor } from "../pdf";
+import { shortVenue } from "../venues";
+import { openInbox, receive } from "./inbox";
 
 let candidates: Candidate[] = [];
 
-export function openAdd(prefill = "", onDone?: (a: Article) => void): void {
+/** A PDF waiting in _Scratch that the paper is for; the caller files it once the paper is added. */
+interface Waiting {
+  pdfName: string;
+  /** Skip the search: these are the details. */
+  candidate?: Candidate;
+}
+let waiting: Waiting | undefined;
+
+/** `onDone` gets the added paper, or the one already in the library when the user prefers that. */
+export function openAdd(prefill = "", onDone?: (a: Article) => void, forPdf?: Waiting): void {
+  waiting = forPdf;
   const el = $("add");
   el.innerHTML = `
     <h2>Add a paper</h2>
     <p class="muted">Paste a DBLP, arXiv or DOI link, an arXiv id, a DOI, or the title.</p>
+    ${
+      online() && !onDone
+        ? `<p class="muted">Have the PDF? Drop it anywhere in the app, and its paper is found for you. <button type="button" class="link" id="add-pdfs">Choose PDFs</button></p>`
+        : ""
+    }
     <form id="add-find" class="row">
       <input id="add-q" placeholder="https://arxiv.org/abs/2312.00752 or a title" value="${esc(prefill)}" />
       <button>Find</button>
@@ -25,6 +42,10 @@ export function openAdd(prefill = "", onDone?: (a: Article) => void): void {
       <button class="ghost" id="add-manual">Enter details by hand</button></div>`;
   // Opens over the other panels, so an import or organise list is still there after.
   openPanel("add");
+  document.getElementById("add-pdfs")?.addEventListener("click", () => {
+    closePanel("add");
+    void openInbox();
+  });
   $("add-close").onclick = () => closePanel("add");
   $("add-manual").onclick = () =>
     renderForm({ title: "", authors: [], venue: "", year: new Date().getFullYear(), link: "", pdfLink: "", source: "dblp" }, onDone);
@@ -32,7 +53,8 @@ export function openAdd(prefill = "", onDone?: (a: Article) => void): void {
     e.preventDefault();
     await find(($("add-q") as HTMLInputElement).value, onDone);
   };
-  if (prefill) void find(prefill, onDone);
+  if (forPdf?.candidate) renderForm(forPdf.candidate, onDone);
+  else if (prefill) void find(prefill, onDone);
 }
 
 async function find(q: string, onDone?: (a: Article) => void) {
@@ -69,15 +91,8 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
   const key = c.title && c.authors[0] ? uniqueCitekey(makeCitekey(c.authors[0], c.year, c.title), (k) => library.hasCitekey(k)) : "";
   const projects = library.projects();
   const statuses = library.statuses();
-  const dupes = c.title ? library.findDuplicates(key, c.title) : [];
 
   $("add-form").innerHTML = `
-    ${
-      dupes.length
-        ? `<div class="warn">Already in the library as <code>${esc(dupes[0].citekey)}</code> (${esc(dupes[0].venue)} ${dupes[0].year}).
-           <button type="button" class="ghost small" id="add-dupe">Show it</button></div>`
-        : ""
-    }
     <form id="add-save">
       <label>Title<input name="title" required value="${esc(c.title)}" /></label>
       <label>Authors (comma-separated)<input name="authors" required value="${esc(c.authors.join(", "))}" /></label>
@@ -97,12 +112,15 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
         .map((s) => `<option value="${s.read}" ${s.read === -1 ? "selected" : ""}>${esc(s.meaning)}</option>`)
         .join("")}</select></label>
       ${
-        online()
+        waiting
+          ? `<p class="muted">PDF: <code>${esc(waiting.pdfName)}</code></p><p class="muted" id="add-path"></p>`
+          : online()
           ? `<label class="file">PDF (optional)<input name="pdf" type="file" accept="application/pdf" /></label>
              <p class="muted" id="add-path"></p>`
           : `<p class="muted">PDFs can't be added when only a database file is open.</p>`
       }
-      <div class="row"><button>Add to library</button><button type="button" class="ghost" id="add-bib">Copy BibTeX</button></div>
+      <div id="add-dupe"></div>
+      <div class="row"><button id="add-submit">Add to library</button><button type="button" class="ghost" id="add-bib">Copy BibTeX</button></div>
     </form>`;
 
   const form = $("add-save") as HTMLFormElement;
@@ -125,11 +143,41 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
   for (const n of ["title", "authors", "year", "venue"]) (form.elements.namedItem(n) as HTMLInputElement).addEventListener("input", updateKey);
   updateKey();
 
-  $("add-dupe")?.addEventListener("click", () => {
-    ($("q") as HTMLInputElement).value = dupes[0].citekey;
-    showPanel(null);
+  // The same title is already in the library: offer that paper instead, whatever was typed or found.
+  let dupes: Article[] = [];
+  const checkDupes = () => {
+    dupes = library.byNormTitle([normTitle(val("title"))]);
+    const d = dupes[0];
+    $("add-submit").textContent = d ? "Add as a separate paper" : "Add to library";
+    $("add-submit").classList.toggle("ghost", !!d);
+    $("add-dupe").innerHTML = d
+      ? `<div class="warn">Already in the library as <code>${esc(d.citekey)}</code> (${esc(shortVenue(d.venue))} ${d.year ?? ""}).
+         <div class="row wrap"><button type="button" class="small" id="add-use">Use that one</button>
+         <button type="button" class="ghost small" id="add-show">Show it</button></div></div>`
+      : "";
+    if (!d) return;
+    $("add-show").onclick = () => {
+      ($("q") as HTMLInputElement).value = d.citekey;
+      showPanel(null);
+      app.refresh();
+    };
+    $("add-use").onclick = () => void useExisting(d);
+  };
+  const useExisting = async (d: Article) => {
+    const file = (form.elements.namedItem("pdf") as HTMLInputElement | null)?.files?.[0];
+    closePanel("add");
+    onDone?.(d);
+    // The list of PDFs to add attaches it, or asks what to do when the paper has one already.
+    if (file) await receive([file]);
+    ($("q") as HTMLInputElement).value = d.citekey;
     app.refresh();
+  };
+  let dupeTimer: number | undefined;
+  (form.elements.namedItem("title") as HTMLInputElement).addEventListener("input", () => {
+    window.clearTimeout(dupeTimer);
+    dupeTimer = window.setTimeout(checkDupes, 250);
   });
+  checkDupes();
 
   $("add-bib").onclick = () => {
     void navigator.clipboard.writeText(
@@ -153,7 +201,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
       tags: splitList(val("tags")),
       read: Number(val("read")),
     };
-    const button = form.querySelector("button") as HTMLButtonElement;
+    const button = $("add-submit") as HTMLButtonElement;
     button.disabled = true;
     try {
       await commit({ kind: "add", article, date: today() });

@@ -15,6 +15,7 @@ import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
 import { openAdd } from "./views/add";
+import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
 import { openOrganise } from "./views/organise";
 import { noteIndex, syncNotes } from "./notes";
@@ -293,6 +294,7 @@ $("q").oninput = () => {
 };
 initNav();
 initSidebar(renderResults);
+initInbox();
 
 app.refresh = () => {
   refreshFilters();
@@ -308,6 +310,7 @@ function showLibrary() {
   setStatus("");
   app.refresh();
   void loadMaps();
+  void refreshInbox();
   if (online())
     void syncNotes()
       .then(() => app.refresh())
@@ -376,6 +379,7 @@ $("local-file").onchange = async (e) => {
 
 // Upload pending changes when the app is hidden or closed (they are kept locally anyway).
 window.addEventListener("beforeunload", (e) => {
+  if (isUploading()) e.preventDefault();
   if (app.store?.unsavedCount) {
     void app.store.save();
     e.preventDefault();
