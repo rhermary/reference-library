@@ -14,3 +14,21 @@ export function shortVenue(venue: string | null | undefined): string {
   if (!v) return "";
   return RULES.find(([re]) => re.test(v))?.[1] ?? v;
 }
+
+/** Whether a short name can be a folder name as it is: "CVPR", "CVPRW-VAND", but not "Journal of Official Statistics". */
+export const isAcronym = (v: string): boolean => /^[^\s./\\]+$/.test(v);
+
+/** The acronym for a venue, guessed when no rule gives one. Same as acronym() in tools/organise_pdfs.py. */
+export function acronym(venue: string | null | undefined): string {
+  const v = shortVenue(venue);
+  if (!v || isAcronym(v)) return v;
+  // "2023 International Conference on Foo (ICF)" says it itself.
+  const given = v.match(/\(([A-Z][A-Za-z&-]*[A-Z])(?:[ '’]*\d{2,4})?\)/)?.[1];
+  if (given) return given;
+  const words = v
+    .replace(/\([^)]*\)/g, " ")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => /^\p{L}/u.test(w) && !/^(of|the|and|on|in|for|a|an|to|with|ieee|acm|cvf|proceedings|proc)$/i.test(w));
+  if (words.length > 1) return words.map((w) => w[0].toUpperCase()).join("");
+  return words[0] ?? v.replace(/[^\p{L}\p{N}]+/gu, "-");
+}

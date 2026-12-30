@@ -57,21 +57,37 @@ Push to `main`. The GitHub Actions workflow builds and publishes to GitHub Pages
 The client ID is set in the workflow (it is public); a repository variable `MS_CLIENT_ID`
 overrides it. Set Pages to deploy from *GitHub Actions*.
 
-## Organising a local PDF folder before upload
+## Organising the PDFs and citekeys
 
-`tools/organise_pdfs.py` files every PDF as `<VENUE>-<YEAR>/<citekey>.pdf` and records it in
-the database. PDFs in a crawled venue folder (CVPR-2024, VLDB-v17, …) are labelled official;
-the others (Others, _Scratch, …) are labelled "to check", with a suggestion read from page 1,
-and confirmed in the app (Edit > My PDF is). It only shows the plan unless you pass `--apply`.
+PDFs are filed as `PDFs/<VENUE>-<YEAR>/<letter>/<citekey>.pdf`, for example
+`PDFs/CVPR-2024/W/Wu2024OpenVocabularyVA.pdf`. The letter is the first one of the citekey, so no folder
+gets thousands of files. The venue is the one recorded in the database, written as an acronym.
+Papers without a venue go in `PDFs/Others/<letter>/`.
+
+`tools/organise_pdfs.py` brings a local folder of PDFs and the database into that shape. It
+
+- gives papers that share a citekey one each (`Liu2024LargeLM`, `Liu2024LargeLMa`),
+- files every PDF it can match to a paper, including the ones in `Others`; the rest stay where they are,
+- lists the venues whose acronym it had to guess. Correct a guess with a rule in `shared/venues.json`.
+
+It only shows the plan, and writes it to `organise-report.csv`, unless you pass `--apply`. In Terminal, in this repository's folder:
 
 ```
-pip install pypdf
+pip3 install pypdf
 python3 tools/organise_pdfs.py --root ~/References-Scratch --db ~/References-Scratch/overview.sqlite
 python3 tools/organise_pdfs.py --root ~/References-Scratch --db ~/References-Scratch/overview.sqlite --apply
 ```
 
+The database is backed up next to the original first. If a file can't be moved, all of them are put back.
+Add `--changes <path to database.changes.json>` so that papers you have used in the app keep their citekey.
+Run it again after each crawl: papers already in place are left alone.
+`tools/unique_citekeys.py --db <database> [--apply]` changes only the citekeys.
+
+PDFs in a crawled venue folder are labelled official; the others (Others, _Scratch, …) are labelled "to check",
+with a suggestion read from page 1, and confirmed in the app (Edit > My PDF is).
 Extra copies of a paper are kept next to the main one as `<citekey>.<source>.pdf`.
-Venue names and source rules are in `shared/`, used by both the script and the app.
+Then upload the PDFs, and the database as `database.sqlite`, to the app folder.
+For PDFs already on OneDrive, **Tools > Organise PDFs** in the app moves them to the same places.
 
 ## Getting your changes into the database file
 

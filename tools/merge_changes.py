@@ -23,12 +23,14 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import unique_citekeys
 from organise_pdfs import ensure_schema as ensure_pdf_schema
 
 
 def ensure_schema(db: sqlite3.Connection) -> None:
     """Same tables as ensureSchema() in src/db.ts."""
     ensure_pdf_schema(db)
+    unique_citekeys.ensure_table(db)
     db.execute("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL)")
     db.execute(
         "CREATE TABLE IF NOT EXISTS article_projects(citekey TEXT, title TEXT, "
@@ -49,6 +51,21 @@ def set_pdf(db: sqlite3.Connection, p: dict, date: str) -> None:
         "source_detail = COALESCE(excluded.source_detail, pdf_files.source_detail)",
         (p["citekey"], p["title"], p["path"], date, p.get("source"), p.get("detail")),
     )
+
+
+def with_renames(c: dict, renames: dict[tuple[str, str], str]) -> dict:
+    """The change with citekeys as they are now. Same as withRenames() in src/db.ts."""
+    def now(p: dict) -> dict:
+        new = renames.get((p.get("citekey"), p.get("title")))
+        return {**p, "citekey": new} if new else p
+
+    if c["kind"] == "add":
+        return {**c, "article": now(c["article"])}
+    if c["kind"] == "highlight":
+        return {**c, "highlight": now(c["highlight"])}
+    if c["kind"] == "pdfs":
+        return {**c, "items": [now(i) for i in c["items"]]}
+    return now(c)
 
 
 def apply(db: sqlite3.Connection, c: dict) -> None:
@@ -138,8 +155,9 @@ def main() -> None:
         with db:  # all or nothing
             db.execute("BEGIN")
             ensure_schema(db)
+            renames = unique_citekeys.renamed(db)
             for change in data["changes"]:
-                apply(db, change)
+                apply(db, with_renames(change, renames))
     except ValueError as err:
         sys.exit(f"Nothing merged: {err}")
     finally:
