@@ -311,7 +311,8 @@ def plan(root: Path, db: sqlite3.Connection, workers: int, prefix: str) -> list[
         e.target = Path(folder_for(e.article.citekey, e.article.venue, e.article.year)) / f"{e.article.citekey}.pdf"
         copies.setdefault(e.article.citekey, []).append(e)
     for group in copies.values():
-        group.sort(key=lambda e: (KIND_RANK.get(e.kind, 9), e.path != e.target, str(e.path)))
+        # Of two equals, the one in the venue folder itself comes before one in a subfolder (e.g. Supplementary).
+        group.sort(key=lambda e: (KIND_RANK.get(e.kind, 9), e.path != e.target, len(e.path.parts), str(e.path)))
         # Which of two copies opens may have been chosen in the app: keep that choice.
         chosen = [e for e in group if e.path.as_posix() in recorded and not EXTRA.match(e.path.stem)]
         if len(chosen) == 1 and all(EXTRA.match(e.path.stem) for e in group if e is not chosen[0]):
