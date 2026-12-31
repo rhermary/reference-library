@@ -1,9 +1,9 @@
 // The note of a day, plain Markdown like Obsidian's daily notes (see pages.ts for where it is).
 // The file is only made once something is written.
 
-import { addDays, localDay, utc } from "./dates";
+import { localDay, utc } from "./dates";
 import { PageNote, type PageOptions } from "./pagenote";
-import { dailyPath } from "./pages";
+import { dailies, dailyPath } from "./pages";
 
 export const dayText = (d: string): string =>
   new Date(utc(d)).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: d.slice(0, 4) === localDay().slice(0, 4) ? undefined : "numeric", timeZone: "UTC" });
@@ -20,8 +20,8 @@ export class DailyNote extends PageNote {
   ) {
     super(root, {
       ...options,
-      tools: `<button class="small ghost" data-step="-1" aria-label="Previous day">‹</button>
-        <button class="small ghost" data-step="1" aria-label="Next day">›</button>
+      tools: `<button class="small ghost" data-step="-1" title="Previous note" aria-label="Previous daily note">‹</button>
+        <button class="small ghost" data-step="1" title="Next note" aria-label="Next daily note">›</button>
         <button class="small ghost" data-own-tab title="Keep this day open in a tab of its own">Open in a tab</button>`,
     });
     document.addEventListener("visibilitychange", () => {
@@ -56,7 +56,13 @@ export class DailyNote extends PageNote {
 
   protected override async onClick(e: Event): Promise<void> {
     const step = (e.target as HTMLElement).closest<HTMLElement>("[data-step]")?.dataset.step;
-    if (step && this.day) return this.open(addDays(this.day, Number(step)));
+    if (step && this.day) {
+      // From one written day to the next; today is one of them.
+      const { day } = this;
+      const days = [...new Set([...dailies().keys(), localDay()])].sort();
+      const to = step === "1" ? days.find((d) => d > day) : days.reverse().find((d) => d < day);
+      return to ? this.open(to) : undefined;
+    }
     return super.onClick(e);
   }
 }
