@@ -1,6 +1,6 @@
 import "./style.css";
 import { $, app, commit, esc, lib, online, readFile, showPanel } from "./app";
-import { initAuth, signIn, signOut } from "./auth";
+import { answerFrame, initAuth, signIn, signOut } from "./auth";
 import { Library, SEP, TO_READ, splitList, type Article } from "./db";
 import { findVenue, toBibtex } from "./lookup";
 import { useFolderCache } from "./cache";
@@ -16,7 +16,7 @@ import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
 import { closeDrawer, initNav, loadMaps } from "./views/nav";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
-import { Store, type SyncState } from "./store";
+import { Store, forgetChanges, type SyncState } from "./store";
 import { putFirst } from "./readnext";
 import { openAdd } from "./views/add";
 import { initReviews } from "./views/reviews";
@@ -63,8 +63,11 @@ function showSync(state: SyncState, detail?: string) {
     unsaved: `${n} unsaved`,
     saving: "Saving…",
     error: `Save failed: ${detail ?? ""}`,
+    checking: "Checking OneDrive…",
+    offline: n ? `${n} unsaved, no connection` : "Not connected",
   }[state];
-  $("save").hidden = state === "saved" || state === "saving";
+  el.title = state === "offline" ? `OneDrive could not be reached, so this is the copy on this device. ${detail ?? ""}` : "";
+  $("save").hidden = state === "saved" || state === "saving" || state === "checking" || (state === "offline" && !n);
 }
 
 // ---------- Header, settings, tools ----------
@@ -100,7 +103,7 @@ $("settings-save").onclick = () => {
 };
 
 $("signin").onclick = () => void signIn();
-$("signout").onclick = () => void signOut();
+$("signout").onclick = () => void forgetChanges(app.settings.dbPath).then(signOut);
 $("save").onclick = () => void app.store?.save();
 
 $("download").onclick = () => {
@@ -477,7 +480,10 @@ window.addEventListener("beforeunload", (e) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && app.store?.unsavedCount) void app.store.save();
+  // OneDrive could not be reached when the app was opened: try again.
+  if (document.visibilityState === "visible") void app.store?.check();
 });
+window.addEventListener("online", () => void app.store?.check());
 
 // ---------- Start ----------
 
@@ -485,9 +491,14 @@ async function openStore() {
   const path = app.settings.dbPath;
   const store = new Store(path);
   store.onState = showSync;
+  store.onUpdate = () => {
+    app.refresh();
+    app.redrawMap();
+  };
   try {
     await store.open(setLoading);
     app.store = store;
+    void store.check();
     showLibrary();
   } catch (err) {
     $("welcome").hidden = false;
@@ -495,7 +506,16 @@ async function openStore() {
   }
 }
 
+/** Who is signed in, for the settings. Nothing waits for it. */
+async function showAccount() {
+  const [me, folder] = await Promise.all([getMe(), getAppFolder()]);
+  $("account").innerHTML =
+    `Signed in as ${esc(me.displayName)}. The app can only see its own OneDrive folder: ` +
+    `<a href="${esc(openInOneDrive(folder))}" target="_blank" rel="noopener">${esc(folder.name)}</a>. Paths below are inside it.`;
+}
+
 async function start() {
+  if (await answerFrame()) return;
   const { settings } = app;
 
   const folder = await currentFolder();
@@ -529,19 +549,9 @@ async function start() {
     return;
   }
 
-  setLoading("Connecting to OneDrive…");
-  try {
-    const me = await getMe();
-    const folder = await getAppFolder();
-    $("account").innerHTML =
-      `Signed in as ${esc(me.displayName)}. The app can only see its own OneDrive folder: ` +
-      `<a href="${esc(openInOneDrive(folder))}" target="_blank" rel="noopener">${esc(folder.name)}</a>. Paths below are inside it.`;
-  } catch (err) {
-    setStatus(`Could not reach OneDrive: ${(err as Error).message}`);
-    return;
-  }
-
-  await openStore();
+  const opened = openStore();
+  void showAccount().catch(() => undefined);
+  await opened;
 }
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
