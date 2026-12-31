@@ -1049,9 +1049,10 @@ img.drawing { cursor: pointer; }
 #topic .papers path { fill: none; stroke: var(--muted); stroke-width: 1.4; opacity: .55; }
 #topic .papers .heading { stroke: var(--accent); stroke-width: 2.4; opacity: 1; }
 #suggestions .day { width: 6.4rem; margin-bottom: .6rem; }
-#suggestions .leaf { fill: var(--surface); stroke: var(--control); }
-#suggestions .band { fill: var(--accent); stroke: var(--control); }
-#suggestions .rings { fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; }
+/* The two blues of the folders next to it. */
+#suggestions .leaf { fill: var(--surface); stroke: color-mix(in srgb, var(--accent) 62%, var(--surface)); stroke-width: 1.5; }
+#suggestions .band { fill: color-mix(in srgb, var(--accent) 88%, var(--surface)); }
+#suggestions .rings { fill: none; stroke: color-mix(in srgb, var(--accent) 62%, var(--surface)); stroke-width: 2.5; stroke-linecap: round; }
 #suggestions .day text { text-anchor: middle; font-weight: 700; }
 #suggestions .month { fill: var(--on-accent); font-size: 9px; }
 #suggestions .number { fill: var(--text); font-size: 23px; }
