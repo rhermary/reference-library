@@ -7,7 +7,7 @@ import type { EditorView } from "@codemirror/view";
 import { commit, esc, lib } from "./app";
 import { copyId, REMOVED, type Shown } from "./carry";
 import type { Article, Highlight } from "./db";
-import { createEditor, textOf } from "./editor";
+import { createEditor, insertFiles, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { body, loadNote, notePathOf, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
 import { ConflictError } from "./drive";
@@ -86,6 +86,7 @@ export class NotePanel {
     this.root.innerHTML = `
       <div class="note-tools row">
         <button class="ghost small note-mode">Preview</button>
+        <label class="button small ghost" title="Add images or files">Attach<input type="file" multiple class="note-attach" hidden /></label>
         <span class="muted small note-path">${esc(notePathOf(a))}</span>
         <span class="muted small note-state">Loading…</span>
       </div>
@@ -97,6 +98,15 @@ export class NotePanel {
         <ul class="hl-list"></ul>
       </section>`;
     this.$("note-mode").onclick = () => this.setPreview(!!this.$("note-preview").hidden);
+    this.root.dataset.notePath = notePathOf(a);
+    this.$<HTMLInputElement>("note-attach").onchange = (e) => {
+      const input = e.target as HTMLInputElement;
+      const files = [...(input.files ?? [])];
+      input.value = "";
+      if (!this.view || !files.length) return;
+      this.setPreview(false);
+      void insertFiles(this.view, files, notePathOf(a), (t) => this.setState(t));
+    };
     this.$("note-preview").onclick = (e) => {
       const key = clickedCite(e.target);
       if (!key) return;
@@ -160,6 +170,8 @@ export class NotePanel {
         placeholder: "Write your notes in Markdown. Type @ and a citekey to cite a paper.",
         onChange: () => this.touch(),
         onCite: this.options.onCite,
+        notePath: note.path,
+        onSay: (t) => this.setState(t),
         popupParent: this.root.closest<HTMLElement>("dialog, #viewer") ?? undefined,
       });
       this.setState(note.localOnly ? "On this device only" : note.eTag ? "Saved" : "New note");
@@ -178,7 +190,7 @@ export class NotePanel {
 
   private setPreview(on: boolean) {
     if (!this.view) return;
-    if (on) this.$("note-preview").innerHTML = renderMarkdown(textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, ""));
+    if (on) this.$("note-preview").innerHTML = renderMarkdown(textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, ""), this.note?.path);
     this.$("note-preview").hidden = !on;
     this.$("note-edit").hidden = on;
     this.$("note-mode").textContent = on ? "Edit" : "Preview";

@@ -25,10 +25,19 @@ The app opens on **Today**:
 - **Read next:** the papers with the status *To Read*. **Change the order** moves them; the ones you haven't ordered follow, newest first.
   **Edit > Read this next** on a paper in the library puts it at the top.
 - **Coming up:** your reviews, and the next deadlines of the 20 venues you have the most papers from or whose dates you entered.
-- **Today's note:** a Markdown file per day, `Daily/YYYY-MM-DD.md`, made once you write something. The arrows go to other days.
+- **Today's note:** the same note as in the Dailies tab. The arrows go to other days.
   `@` cites a paper, and tasks (`- [ ]`) can be ticked in the preview. Search doesn't look in these notes yet.
 
 The page you stopped at and the order are saved in `database.changes.json` (tables `reading` and `read_next`).
+
+## Dailies and Notes
+
+The two tabs read Obsidian folders as they are. Copy them into the app's folder:
+
+- **Dailies:** `dailies/2024/09_Sep/24-09-18.md`. New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` still show.
+- **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. A file directly in `Notes/` named after a citekey is the note of that paper, and stays with it.
+- **Images and files:** paste or drop them in a note, or press **Attach**. They go in an `attachments` folder next to the note, and are written as in Obsidian, `![[Pasted image 20250606155512.png]]`.
+- **Links:** type `[[` to link a note. Notes that link to the open one are listed under it, and renaming a note updates the links to it.
 
 ## Fast screening
 

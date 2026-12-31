@@ -557,8 +557,8 @@ a.cite:hover { text-decoration: underline; }
 
 /* A topic of _Scratch takes the place of the list of papers and its filters */
 #topic, #reviews { display: none; min-width: 0; }
-#library:is(.on-topic, .on-reviews, .on-today) { grid-template-columns: minmax(0, 1fr); }
-#library:is(.on-topic, .on-reviews, .on-today) > :is(.content, #sidebar) { display: none; }
+#library:is(.on-topic, .on-reviews, .on-today, .on-writing) { grid-template-columns: minmax(0, 1fr); }
+#library:is(.on-topic, .on-reviews, .on-today, .on-writing) > :is(.content, #sidebar) { display: none; }
 #library.on-topic > #topic, #library.on-reviews > #reviews { display: block; }
 :is(#topic, #reviews) h2 { margin: 0 0 .3rem; font-size: 1.3rem; overflow-wrap: anywhere; }
 :is(#topic, #reviews) .row { align-items: center; margin: .6rem 0; }
@@ -652,8 +652,8 @@ select.move { width: auto; margin: 0; padding: .3rem .4rem; font-size: .85rem; }
 /* Main pages as tabs, on phones */
 #tabs { display: none; }
 @media (max-width: 600px) {
-  #tabs:not([hidden]) { position: fixed; inset: auto 0 0 0; z-index: 4; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: .25rem .4rem max(.25rem, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+  #tabs:not([hidden]) { position: fixed; inset: auto 0 0 0; z-index: 4; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    padding: .25rem .2rem max(.25rem, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
   #tabs button { display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .3rem 0; min-height: 48px; border: none; background: none; color: var(--muted); font-size: .75rem; }
   #tabs [aria-current] { color: var(--accent); font-weight: 600; }
   main { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
@@ -699,8 +699,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 .queue .meta { margin: .1rem 0 0; color: var(--card-muted); }
 .queue button:disabled { opacity: .4; }
 .today-inbox { display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: var(--muted); }
-.daily-head { display: flex; align-items: center; gap: .3rem; margin-bottom: .5rem; }
-.daily-head h3 { flex: 1; min-width: 0; }
+.page-head { display: flex; align-items: center; gap: .3rem; margin-bottom: .5rem; }
+.page-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
+.page-head label.button { flex: none; }
 #today-note .note-edit, #today-note .note-preview { height: 17rem; }
 #today-note p[role=status] { margin: .4rem 0 0; min-height: 1.2em; }
 .markdown input[type=checkbox] { width: auto; margin: 0 .4rem 0 0; }
@@ -752,3 +753,53 @@ progress::-moz-progress-bar { background: var(--accent); }
   #screen-statuses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) { #screen { bottom: calc(57px + max(0px, env(safe-area-inset-bottom) - 4px)); } }
+
+/* Dailies and notes: the list, and the note */
+#writing { display: none; min-width: 0; }
+#library.on-writing > #writing { display: block; }
+.writing { --tall: calc(100dvh - 6.3rem); display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 1.1rem; }
+.writing > aside { display: flex; flex-direction: column; height: var(--tall); min-width: 0; }
+.writing-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.writing-head h2 { margin: 0; font-size: 1.3rem; }
+.writing-list { flex: 1; min-height: 0; overflow: auto; margin: .6rem -.3rem 0; padding: 0 .3rem; }
+.writing-list ul { list-style: none; margin: .3rem 0; padding: 0; }
+.writing-list li button { display: block; width: 100%; padding: .45rem .6rem; border: none; border-radius: 6px; background: none; color: inherit; text-align: left; }
+.writing-list li button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writing-list li button .muted { font-size: .82rem; }
+.writing-list li button:hover { background: var(--surface); }
+.writing-list li button.on { background: var(--accent-soft); }
+.writing-list form { margin-bottom: .6rem; }
+.writing-list form input, .writing-links form input { min-width: 0; margin: 0; }
+.writing-list summary { padding: .4rem .3rem; cursor: pointer; font-weight: 600; border-radius: 6px; }
+.writing-list details > :is(ul, details) { margin-left: .9rem; }
+.month-head { display: flex; align-items: center; justify-content: space-between; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: .4rem 0 .6rem; text-align: center; font-size: .85rem; }
+.month span { color: var(--muted); font-size: .75rem; }
+.month button { position: relative; aspect-ratio: 1; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); }
+.month .has { color: var(--text); font-weight: 700; background: var(--surface); border-color: var(--line); }
+.month .today { border-color: var(--accent); }
+.month [aria-current] { background: var(--accent); color: var(--on-accent); }
+.writing > section { display: flex; flex-direction: column; height: var(--tall); margin: 0; }
+.writing > section.empty { visibility: hidden; }
+.writing-note { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.writing-note .page-head h3 { font: 600 1.25rem/1.3 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writing-note p[role=status] { margin: .4rem 0 0; min-height: 1.2em; }
+.writing-note .note-preview { padding: .4rem 1.2rem; }
+.writing-links h3 { margin: .3rem 0; font: 600 .95rem/1.4 var(--sans); }
+.writing-links ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; max-height: 5rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.writing-back { display: none; }
+@media (max-width: 760px) {
+  .writing { display: block; --tall: calc(100dvh - 6.3rem); }
+  .writing > aside { height: auto; }
+  .writing-list { overflow: visible; }
+  .writing:not(.reading) > section, .writing.reading > aside { display: none; }
+  .writing-back { display: block; align-self: flex-start; margin-bottom: .5rem; }
+  .writing-note .page-head { flex-wrap: wrap; }
+  .writing-note .page-head h3 { flex: 1 0 100%; }
+  .month button { aspect-ratio: auto; height: 2.5rem; }
+}
+@media (max-width: 600px) { .writing { --tall: calc(100dvh - 10rem - env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) { #writing input { font-size: 16px; } }
+.note-link { text-decoration: none; }
+.note-link.missing { opacity: .75; text-decoration: underline dashed; text-underline-offset: 3px; }
+.cm-picture { display: inline-block; max-width: 100%; max-height: 24rem; vertical-align: top; border-radius: 4px; }

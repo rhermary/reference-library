@@ -5,6 +5,8 @@ const PATHS = {
   library: '<path d="M5 4v16M10 4v16M14 5l5 15"/>',
   inbox: '<path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5"/>',
   reviews: '<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',
+  dailies: '<path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4M9 15h6"/>',
+  notes: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>',
   project: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
 };
 

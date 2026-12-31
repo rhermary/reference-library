@@ -54,7 +54,7 @@ function showToday(on: boolean): void {
   app.openToday = on;
   $("library").classList.toggle("on-today", on);
   app.navChanged();
-  if (!on) return void daily?.flush();
+  if (!on) return void daily?.leave();
   renderToday();
   window.scrollTo({ top: 0 });
 }
@@ -71,7 +71,7 @@ export function renderToday(): void {
   renderComing();
   $("today-note").hidden = !online();
   if (online()) {
-    daily ??= new DailyNote($("today-note"), (key) => void import("../notepopup").then((p) => p.openCited(key)));
+    daily ??= new DailyNote($("today-note"), { onCite: (key) => void import("../notepopup").then((p) => p.openCited(key)) });
     daily.start();
   }
   if (!looked) {

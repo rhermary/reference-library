@@ -14,6 +14,6 @@ export const del = (key: string): Promise<void> => idb.del(key, store);
 
 export async function set(key: string, value: unknown): Promise<void> {
   // The database and PDFs are already on this device when working in a folder.
-  if (store && /^(db|pdf):/.test(key)) return;
+  if (store && /^(db|pdf|file):/.test(key)) return;
   await idb.set(key, value, store);
 }

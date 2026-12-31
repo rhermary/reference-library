@@ -697,6 +697,9 @@ const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
 /** A file field takes dropped files itself. */
 const isFileField = (e: DragEvent) => e.target instanceof HTMLInputElement && e.target.type === "file";
 
+/** Over the text of a note: the file goes with that note. */
+const intoNote = (e: DragEvent) => !!(e.target as Element | null)?.closest?.("[data-takes-files]");
+
 /** Where a dropped PDF goes: the topic under the pointer, else the one being shown. */
 function topicAt(e: DragEvent): string {
   if (dialog().open) return scope;
@@ -739,7 +742,7 @@ export function initInbox(): void {
   window.addEventListener(
     "dragover",
     (e) => {
-      if (!hasFiles(e) || isFileField(e)) return;
+      if (!hasFiles(e) || isFileField(e) || intoNote(e)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer!.dropEffect = online() ? "copy" : "none";
@@ -753,7 +756,7 @@ export function initInbox(): void {
   window.addEventListener(
     "drop",
     (e) => {
-      if (!hasFiles(e) || isFileField(e)) return;
+      if (!hasFiles(e) || isFileField(e) || intoNote(e)) return;
       e.preventDefault();
       e.stopPropagation();
       showHint(false);

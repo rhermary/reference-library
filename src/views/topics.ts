@@ -36,6 +36,7 @@ export function initTopics(): void {
 
 function showTopic(topic: string | null): void {
   app.showToday(false);
+  app.showWriting(null);
   app.showCalendar(false);
   if (app.openReviews) app.showReviews(false);
   const opened = topic !== app.openTopic;
