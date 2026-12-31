@@ -39,8 +39,12 @@ export function openAdd(prefill = "", onDone?: (a: Article) => void, forPdf?: Wa
     <p id="add-msg" class="muted"></p>
     <ul id="add-hits" class="hits"></ul>
     <div id="add-form"></div>
-    <div class="row"><button class="ghost" id="add-close">Close</button>
-      <button class="ghost" id="add-manual">Enter details by hand</button></div>`;
+    <div class="row wrap panel-actions">
+      <button id="add-submit" form="add-save" hidden>Add to library</button>
+      <button type="button" class="ghost" id="add-bib" hidden>Copy BibTeX</button>
+      <button type="button" class="ghost" id="add-manual">Enter details by hand</button>
+      <button type="button" class="ghost" id="add-close">Close</button>
+    </div>`;
   // Opens over the other panels, so an import or organise list is still there after.
   openPanel("add");
   document.getElementById("add-pdfs")?.addEventListener("click", () => {
@@ -58,9 +62,17 @@ export function openAdd(prefill = "", onDone?: (a: Article) => void, forPdf?: Wa
   else if (prefill) void find(prefill, onDone);
 }
 
+/** One row of buttons: those of the form while there is one, else the way to an empty form. */
+function showFormButtons(on: boolean) {
+  $("add-submit").hidden = $("add-bib").hidden = !on;
+  $("add-manual").hidden = on;
+  $("add-bib").textContent = "Copy BibTeX";
+}
+
 async function find(q: string, onDone?: (a: Article) => void) {
   const msg = $("add-msg");
   $("add-form").innerHTML = "";
+  showFormButtons(false);
   msg.textContent = "Searching DBLP…";
   try {
     candidates = await lookup(q);
@@ -123,8 +135,8 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
           : `<p class="muted">PDFs can't be added when only a database file is open.</p>`
       }
       <div id="add-dupe"></div>
-      <div class="row"><button id="add-submit">Add to library</button><button type="button" class="ghost" id="add-bib">Copy BibTeX</button></div>
     </form>`;
+  showFormButtons(true);
 
   const form = $("add-save") as HTMLFormElement;
   const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value.trim();
