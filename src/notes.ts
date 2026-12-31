@@ -1,4 +1,4 @@
-// Paper notes: one Markdown file per paper, Notes/<citekey>.md in the app folder,
+// Paper notes: one Markdown file per paper, Papers/<citekey>.md in the app folder,
 // compatible with the Obsidian Reference Linker plugin (same frontmatter, and an
 // "## Annotations" section at the end that is rewritten from the highlights).
 
@@ -8,10 +8,13 @@ import type { Article } from "./db";
 import * as drive from "./drive";
 import { shortVenue } from "./venues";
 
+/** The free notes (see pages.ts). The notes of papers used to be directly in it, and are moved. */
 export const NOTES_FOLDER = "Notes";
+export const PAPERS_FOLDER = "Papers";
 const ANNOTATIONS = "## Annotations";
 
-export const notePath = (citekey: string) => `${NOTES_FOLDER}/${citekey}.md`;
+export const notePath = (citekey: string) => `${PAPERS_FOLDER}/${citekey}.md`;
+const oldPath = (citekey: string) => `${NOTES_FOLDER}/${citekey}.md`;
 export const notePathOf = (a: Article) => a.note_path ?? notePath(a.citekey);
 
 /** Notes being uploaded, by path: reading one waits for it, or it would get the version before. */
@@ -31,7 +34,12 @@ export async function syncNotes(): Promise<number> {
   for (const [path, v] of Object.entries(cached)) noteIndex.set(keyOf(path), v.text);
   let files: Awaited<ReturnType<typeof drive.listFolder>>;
   try {
-    files = (await drive.listFolder(NOTES_FOLDER)).filter((f) => f.name.endsWith(".md"));
+    const [free, papers] = (await Promise.all([NOTES_FOLDER, PAPERS_FOLDER].map((f) => drive.listFolder(f)))).map((l) => l.filter((f) => f.name.endsWith(".md")));
+    const placed = new Set(papers.map((f) => f.name));
+    // With a file in both places, the one in Papers is the paper's note.
+    const old = free.filter((f) => !placed.has(f.name));
+    unmoved = new Set(old.map((f) => keyOf(f.name)));
+    files = [...old, ...papers];
   } catch {
     return noteIndex.size;
   }
@@ -86,12 +94,62 @@ export function newNote(a: Article): string {
 
 const cacheKey = (path: string) => `note:${path}`;
 
+// ---------- From Notes/ to Papers/ ----------
+
+/** Names of the files directly in Notes/ without a namesake in Papers/. Null until listed. */
+let unmoved: Set<string> | null = null;
+/** Notes opened where they were, because they couldn't be moved: left alone until the app is opened again. */
+const held = new Set<string>();
+const moving = new Map<string, Promise<boolean>>();
+
+/** The citekeys that may still have their note in Notes/. */
+export const unmovedNotes = (): string[] => [...(unmoved ?? [])].filter((k) => !held.has(k));
+
+/** Move a paper's note to Papers/, with the copy kept on this device. False if it is still in Notes/. */
+export function moveNote(citekey: string): Promise<boolean> {
+  let move = moving.get(citekey);
+  if (!move) {
+    move = move1(citekey).finally(() => moving.delete(citekey));
+    moving.set(citekey, move);
+  }
+  return move;
+}
+
+async function move1(citekey: string): Promise<boolean> {
+  const old = oldPath(citekey);
+  const now = notePath(citekey);
+  await saving.get(old)?.catch(() => undefined);
+  // Written offline: it is uploaded where it was first.
+  if (await notePending(old)) return false;
+  const kept = await get<Note>(cacheKey(old));
+  try {
+    const item = await drive.getItemOrNull(old);
+    if (item && !(await drive.getItemOrNull(now))) {
+      const moved = await drive.moveItem(item.id, PAPERS_FOLDER, `${citekey}.md`);
+      if (kept && kept.eTag === item.eTag) await set(cacheKey(now), { path: now, text: kept.text, eTag: moved.eTag } satisfies Note);
+      await del(cacheKey(old));
+    }
+    unmoved?.delete(citekey);
+    return true;
+  } catch {
+    // Offline, the copy on this device tells where it was.
+    return !(unmoved?.has(citekey) || (kept && !(await get(cacheKey(now)))));
+  }
+}
+
+/** Where a paper's note is now. */
+async function placeOf(a: Article): Promise<string> {
+  if (a.note_path || (unmoved && !unmoved.has(a.citekey)) || (await moveNote(a.citekey))) return notePathOf(a);
+  held.add(a.citekey);
+  return oldPath(a.citekey);
+}
+
 /** Written on this device, and not uploaded yet. */
 export const notePending = async (path: string): Promise<boolean> => !!(await get<Note>(cacheKey(path)))?.pending;
 
 /** Load a note from OneDrive (or the local copy when offline). Returns a fresh one if none exists yet. */
 export async function loadNote(a: Article): Promise<Note> {
-  const path = notePathOf(a);
+  const path = await placeOf(a);
   await saving.get(path)?.catch(() => undefined);
   try {
     const item = await drive.getItemOrNull(path);

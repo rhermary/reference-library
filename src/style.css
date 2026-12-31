@@ -154,6 +154,8 @@ body { padding-left: var(--nav); }
 #nav form { margin: .2rem 0 .4rem; padding-left: .5rem; }
 #nav form input { min-width: 0; margin: 0; padding: .35rem .5rem; }
 .nav-foot { display: flex; gap: .3rem; padding: .5rem .6rem; border-top: 1px solid var(--line); }
+.nav-foot button { flex: none; width: auto; color: var(--muted); }
+.nav-foot button:hover { color: var(--text); }
 #nav-backdrop { display: none; }
 body.nav-hidden { --nav: 0px; }
 body.nav-hidden #nav { display: none; }
@@ -851,3 +853,8 @@ img.drawing { cursor: pointer; }
 #search > [role=status]:not(:empty) { padding-bottom: .6rem; }
 @media (pointer: coarse) { #search input { font-size: 16px; } #search-btn kbd { display: none; } }
 @media (max-width: 600px) { #search { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: none; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } #search-btn { flex: none; } }
+
+/* Maths */
+.math.display { display: block; overflow: auto hidden; padding: .2rem 0; }
+.math .katex-display { margin: .3rem 0; }
+.math .katex { font-size: 1.1em; }

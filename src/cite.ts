@@ -31,7 +31,7 @@ export function citeLink(a: Article): string {
   return `[[${a.citekey}|${citeLabel(a).replace(/[[\]|]/g, "")}]]`;
 }
 
-/** The paper a link points to: "key", "Notes/key", "key.md" or "key#heading". */
+/** The paper a link points to: "key", "Papers/key", "key.md" or "key#heading". */
 export function citedPaper(target: string): Article | undefined {
   const key = target.replace(/#.*$/, "").replace(/^.*\//, "").replace(/\.md$/, "").trim();
   return key ? lib().byCitekey(key) : undefined;

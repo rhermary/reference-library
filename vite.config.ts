@@ -81,10 +81,19 @@ function drawingFonts(): Plugin {
   };
 }
 
+/** KaTeX's fonts in one format: every browser the app runs in reads woff2. */
+function mathFonts(): Plugin {
+  return {
+    name: "math-fonts",
+    enforce: "pre",
+    transform: (code, id) => (/katex\.min\.css/.test(id) ? code.replace(/,url\([^)]*\.(?:woff|ttf)\) format\("\w+"\)/g, "") : undefined),
+  };
+}
+
 // BASE_PATH is set by the GitHub Pages workflow (e.g. "/reference-library/").
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [drawingFonts(), offline()],
+  plugins: [mathFonts(), drawingFonts(), offline()],
   build: { rolldownOptions: { input: ["index.html", "draw.html"] } },
   optimizeDeps: { entries: ["index.html", "draw.html"] },
   server: { port: 5173 },

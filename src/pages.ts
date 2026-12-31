@@ -1,6 +1,7 @@
 // The files of the Dailies and Notes tabs, laid out as in Romain's Obsidian folders:
 //   Dailies/2024/09_Sep/24-09-18.md   the note of a day
-//   Notes/<any folders>/<name>.md     free notes (a file directly in Notes/ named after a citekey is a paper's note)
+//   Notes/<any folders>/<name>.md     free notes
+//   Papers/<citekey>.md               the notes of papers (see notes.ts): only linked to and searched from here
 //   <folder of a note>/attachments/   images and files added to the notes of that folder
 // The list of files, and the text of the notes, are kept on this device: for search, links and offline.
 
@@ -8,7 +9,7 @@ import { lib } from "./app";
 import { del, get, set } from "./cache";
 import { LINK } from "./cite";
 import * as drive from "./drive";
-import { NOTES_FOLDER, noteIndex, notePending } from "./notes";
+import { NOTES_FOLDER, PAPERS_FOLDER, noteIndex, notePath, notePending } from "./notes";
 
 /** "dailies", as in Obsidian, is the same folder on OneDrive, on a Mac and on Windows. */
 export const DAILIES_FOLDER = "Dailies";
@@ -16,13 +17,14 @@ export const DAILIES_FOLDER = "Dailies";
 const OLD_DAILIES = "Daily";
 const ATTACHMENTS = "attachments";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FOLDERS = [DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER, PAPERS_FOLDER];
 const DEPTH = 8;
 const INDEX_KEY = "pages:index";
 
 interface PageFile {
   id: string;
   modified: string;
-  /** Only for notes that aren't directly in Notes/: the text of those is in noteIndex. */
+  /** Only for notes that aren't directly in Notes/ or Papers/: the text of those is in noteIndex. */
   text?: string;
 }
 
@@ -37,9 +39,11 @@ export const folderOf = (path: string): string => path.slice(0, Math.max(0, path
 export const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 const isNote = (path: string) => /\.md$/i.test(path);
 const under = (path: string, folder: string) => path.toLowerCase().startsWith(`${folder.toLowerCase()}/`);
-/** Directly in Notes/, like the notes of papers. */
-const isTop = (path: string) => folderOf(path).toLowerCase() === NOTES_FOLDER.toLowerCase();
-export const isPaperNote = (path: string): boolean => isTop(path) && !!lib().byCitekey(nameOf(path));
+const inPapers = (path: string) => folderOf(path).toLowerCase() === PAPERS_FOLDER.toLowerCase();
+/** Directly in Notes/ or Papers/: what syncNotes() reads. */
+const isTop = (path: string) => folderOf(path).toLowerCase() === NOTES_FOLDER.toLowerCase() || inPapers(path);
+/** In Notes/ only until it is moved. */
+export const isPaperNote = (path: string): boolean => isTop(path) && (inPapers(path) || !files.has(notePath(nameOf(path)))) && !!lib().byCitekey(nameOf(path));
 
 // ---------- Days ----------
 
@@ -147,7 +151,7 @@ export const pageText = (path: string): string => (isTop(path) ? noteIndex.get(n
 /** Read the list of files again, and the text of the notes that changed. */
 export async function syncPages(): Promise<void> {
   if (!files.size) for (const [path, f] of Object.entries((await get<Record<string, PageFile>>(INDEX_KEY)) ?? {})) files.set(path, f);
-  const list = async () => (await Promise.all([DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER].map((f) => drive.listFolder(f, DEPTH)))).flat();
+  const list = async () => (await Promise.all(FOLDERS.map((f) => drive.listFolder(f, DEPTH)))).flat();
   await nameFolder();
   const before = moves;
   let found = await list();
@@ -193,7 +197,7 @@ const keepIndex = () => set(INDEX_KEY, Object.fromEntries(files));
 
 /** A note was saved here. */
 export function pageSaved(path: string, text: string): void {
-  if (![DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER].some((f) => under(path, f))) return;
+  if (!FOLDERS.some((f) => under(path, f))) return;
   const isNew = !files.has(path);
   // Without a date, its text is read again at the next sync.
   files.set(path, { id: files.get(path)?.id ?? "", modified: "", text: isTop(path) ? undefined : kept(path, text) });
@@ -268,7 +272,7 @@ export function resolve(target: string, from: string): string | undefined {
   const t = target.replace(/#.*$/, "").trim();
   if (!t) return undefined;
   const near = folderOf(from);
-  for (const place of [`${near}/${t}`, `${near}/${ATTACHMENTS}/${t}`, t, `${NOTES_FOLDER}/${t}`]) for (const p of [tidy(place), `${tidy(place)}.md`]) if (files.has(p)) return p;
+  for (const place of [`${near}/${t}`, `${near}/${ATTACHMENTS}/${t}`, t, `${NOTES_FOLDER}/${t}`, `${PAPERS_FOLDER}/${t}`]) for (const p of [tidy(place), `${tidy(place)}.md`]) if (files.has(p)) return p;
   const end = `/${tidy(t).toLowerCase()}`;
   const matches = [...files.keys()].map((p) => [p, `/${p.toLowerCase()}`]).filter(([, p]) => p.endsWith(end) || p.endsWith(`${end}.md`)).map(([p]) => p);
   return matches.sort((a, b) => a.length - b.length)[0];
