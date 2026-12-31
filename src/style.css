@@ -18,8 +18,11 @@ label { display: block; margin: .6rem 0; font-size: .9rem; }
 input, select, button { font: inherit; }
 input:not([type=file]), select {
   width: 100%; padding: .55rem .7rem; border: 1px solid var(--control); border-radius: 8px;
-  background: var(--page); color: var(--text); margin-top: .25rem;
+  background-color: var(--page); color: var(--text); margin-top: .25rem;
 }
+/* Our own arrow: the browser's sits against the right edge, whatever the padding. */
+select { appearance: none; -webkit-appearance: none; padding-right: 1.75rem !important; text-overflow: ellipsis;
+  background-image: var(--chevron); background-repeat: no-repeat; background-position: right .6rem center; background-size: .7rem; }
 button { padding: .5rem .9rem; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; }
 button.ghost { background: transparent; color: var(--text); border-color: var(--control); }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -81,7 +84,7 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
   .actions select { flex: 1; min-width: 0; }
   .actions .wide { display: none; }
 }
-.actions select { width: auto; margin: 0; padding: .3rem .5rem; background: var(--surface); font-weight: 600; }
+.actions select { width: auto; margin: 0; padding: .3rem .5rem; background-color: var(--surface); font-weight: 600; }
 .actions a { font-size: .85rem; color: var(--accent); }
 .row.wrap { flex-wrap: wrap; }
 .row .grow { flex: 1; }
