@@ -29,6 +29,7 @@ import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
 import { openOrganise } from "./views/organise";
 import { noteIndex, syncNotes } from "./notes";
+import { movePaperNotes } from "./papernotes";
 
 // Text search also looks inside notes (kept on this device after each sync).
 Library.notes = noteIndex;
@@ -396,7 +397,10 @@ function showLibrary() {
     void syncNotes()
       .then(() => app.refresh())
       .catch(() => undefined)
-      .then(refreshPages);
+      .then(refreshPages)
+      .then(movePaperNotes)
+      .then((moved) => (moved ? syncNotes().then(refreshPages) : undefined))
+      .catch((err) => console.error("Moving the notes of papers failed", err));
 }
 
 // ---------- Working in a folder on this computer ----------

@@ -1,6 +1,6 @@
 // A paper's note with its highlights below, used in the reader and in the pop-up.
 //
-// The note is Notes/<citekey>.md. Its "## Annotations" section is rewritten from
+// The note is Papers/<citekey>.md. Its "## Annotations" section is rewritten from
 // the highlights, like the Obsidian plugin does, so they are searchable.
 
 import type { EditorView } from "@codemirror/view";

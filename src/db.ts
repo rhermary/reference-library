@@ -42,7 +42,7 @@ export interface Article {
   pdf_source_detail: string | null;
   /** Project names, joined with "\u001f". */
   projects: string | null;
-  /** Where its note is and what a new one starts with, when it isn't Notes/<citekey>.md. */
+  /** Where its note is and what a new one starts with, when it isn't Papers/<citekey>.md. */
   note_path?: string;
   note_start?: string;
 }

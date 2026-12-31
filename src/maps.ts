@@ -1,6 +1,6 @@
 // Mind maps: JSON Canvas files (the format of Obsidian's Canvas, https://jsoncanvas.org)
 // in Maps/<project>/<name>.canvas. Papers are "file" nodes pointing at their note
-// (Notes/<citekey>.md), so the same canvas opens in Obsidian.
+// (Papers/<citekey>.md), so the same canvas opens in Obsidian.
 //
 // Interactions (mouse, pen or touch):
 //   drag the background to pan, wheel / pinch to zoom
@@ -24,6 +24,7 @@ import { editList, listHtml, listText } from "./maplist";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { openCited } from "./notepopup";
 import { notePath } from "./notes";
+import { repoint } from "./papernotes";
 import * as drive from "./drive";
 import { shortVenue } from "./venues";
 import { drawAround, initWorkspace, openNote, resetWorkspace, setMode } from "./workspace";
@@ -97,6 +98,7 @@ function saveMap(force = false): Promise<void> {
   const m = map;
   if (!m || (!m.dirty && !force)) return m?.saving ?? Promise.resolve();
   for (const n of m.canvas.nodes) if (n.papers) n.text = listText(n);
+  repoint(m.canvas);
   const text = JSON.stringify(m.canvas, null, "\t");
   const copy: Canvas = JSON.parse(text);
   m.dirty = false;

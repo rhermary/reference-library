@@ -35,10 +35,11 @@ The page you stopped at and the order are saved in `database.changes.json` (tabl
 The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 
 - **Dailies:** `Dailies/2024/09_Sep/24-09-18.md` (a folder copied as `dailies` works too). New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` are moved there. If a day has a note in both places, the old one stays where it is and is listed apart.
-- **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. A file directly in `Notes/` named after a citekey is the note of that paper, and stays with it.
+- **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. Notes on papers are not there but in `Papers/`.
 - **Images and files:** paste or drop them in a note, or press **Attach**. They go in an `attachments` folder next to the note, and are written as in Obsidian, `![[Pasted image 20250606155512.png]]`.
 - **Drawings:** press **Draw** in a note, or **+ Drawing** in the Notes tab, for a drawing made with Excalidraw. Click a drawing in a note to change it.
   They are `.excalidraw.md` files, the format of Obsidian's Excalidraw plugin, and existing ones open too. Chinese and Japanese in drawings use a font that is downloaded from Excalidraw's own server.
+- **Maths:** `$…$` in a line and `$$…$$` on their own are shown as formulas in the preview, and on the cards of maps.
 - **Links:** type `[[` to link a note. Notes that link to the open one are listed under it, and renaming a note updates the links to it.
 
 ## Search everything
@@ -56,7 +57,7 @@ It shows page 1 of the PDF, and one button per status, which moves on to the nex
 
 ## Notes, citations and mind maps
 
-- Each paper has a note, `Notes/<citekey>.md`. Click a paper, in the library or on a map, to open it.
+- Each paper has a note, `Papers/<citekey>.md`. Those made earlier in `Notes/` are moved there, and the cards of the maps follow. Click a paper, in the library or on a map, to open it.
 - Type `@` and a citekey in a note or a map card to cite a paper. It is stored as an Obsidian link,
   `[[Kim2023ContrastiveTA|Kim et al., 2023]]`, and shown as a clickable [Kim et al., 2023].
 - **+ List** on a map adds a card listing papers: either those matching a filter (project, status, tag, venue, year),
@@ -141,11 +142,11 @@ In Chrome or Edge on a computer, **Open a folder** (on the start page, or in Set
 of the app folder without OneDrive or a sign-in. The folder is laid out like the one in OneDrive:
 
 ```
-database.sqlite   database.changes.json   PDFs/   Notes/   Maps/   Reviews/   Dailies/
+database.sqlite   database.changes.json   PDFs/   Notes/   Papers/   Maps/   Reviews/   Dailies/
 ```
 
 Everything is saved in that folder and nowhere else. It is not synced with OneDrive: copy
-`database.changes.json`, `Notes/`, `Maps/`, `Reviews/` and `Dailies/` back yourself if you want the changes there.
+`database.changes.json`, `Notes/`, `Papers/`, `Maps/`, `Reviews/` and `Dailies/` back yourself if you want the changes there.
 Brave needs `brave://flags/#file-system-access-api` turned on. Safari and Firefox don't let web apps write to a folder.
 
 After the first visit the app itself also opens without internet, so a local folder works fully offline.

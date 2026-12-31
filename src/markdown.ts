@@ -1,10 +1,11 @@
 // Markdown to safe HTML, with citations ([[citekey|label]]), links to notes ([[name]]), files of the
-// notes (![[picture.png]]) and ==highlights==. Pictures get their content from pages.ts.
+// notes (![[picture.png]]), ==highlights== and maths (math.ts). Pictures get their content from pages.ts.
 
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import { esc } from "./app";
 import { LINK, citeLabel, citedPaper } from "./cite";
+import { maths } from "./math";
 import { isDrawing, isImage, resolve } from "./pages";
 
 /** The note being drawn: links are looked up from its folder. */
@@ -57,6 +58,8 @@ const marked = new Marked({
     },
   ],
 });
+
+marked.use(maths);
 
 function fileOrNote(target: string, label?: string): string {
   const path = resolve(target, notePath);
