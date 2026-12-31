@@ -165,6 +165,9 @@ export async function moveItem(id: string, folderPath: string, name: string): Pr
   return moved;
 }
 
+/** There are no ready-made pictures in a folder. */
+export const thumbnail = async (_id: string): Promise<string | null> => null;
+
 /** Delete a file, for good. */
 export async function removeItem(id: string): Promise<void> {
   const [folder, name] = parts(id);

@@ -4,7 +4,7 @@ import { $, app, closePanel, commit, esc, lib, openPanel } from "../app";
 import { addDays, cachedDates, downloadDates, eventsOf, isFresh, localDay, mergeDates, moment, utc, type CalendarEvent, type Dates, type Edition } from "../dates";
 import type { OwnDates } from "../db";
 import { shortVenue } from "../venues";
-import { filters } from "./sidebar";
+import { showPapers as showInLibrary } from "./sidebar";
 
 const ALL_KEY = "reference-library:calendar-all";
 /** Events drawn on top of each other in a week; the rest are counted. */
@@ -302,11 +302,7 @@ function onClick(e: Event): void {
 }
 
 function showPapers(venue: string): void {
-  app.showTopic(null);
-  Object.assign(filters, { read: null, project: null, venue, year: null, tag: null, pdf: null });
-  $<HTMLInputElement>("q").value = "";
-  app.refresh();
-  window.scrollTo({ top: 0 });
+  showInLibrary({ venue });
 }
 
 function editDates(e: CalendarEvent): void {

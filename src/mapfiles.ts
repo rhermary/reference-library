@@ -18,9 +18,6 @@ export interface ListedMap extends MapFile {
   modified: string;
 }
 
-/** Where this device remembers the map a project was left at. */
-export const lastMapKey = (folder: string) => `reference-library:map:${safeName(folder).toLowerCase()}`;
-
 /** A file or folder name OneDrive accepts. */
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|#%]+/g, " ").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
 

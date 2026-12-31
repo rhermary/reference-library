@@ -75,6 +75,7 @@ export interface Position {
 
 /** The codes of the `interest` table the app gives a meaning to. */
 export const TO_READ = -1;
+export const NOT_READ = 0;
 export const READ = 1;
 
 export interface Status {

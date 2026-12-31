@@ -25,7 +25,7 @@ The app opens on **Today**:
 - **Read next:** the papers with the status *To Read*. **Change the order** moves them; the ones you haven't ordered follow, newest first.
   **Edit > Read this next** on a paper in the library puts it at the top.
 - **Coming up:** your reviews, and the next deadlines of the 20 venues you have the most papers from or whose dates you entered.
-- **Today's note:** the same note as in the Dailies tab. The arrows go to other days.
+- **Today's note:** a preview. Click it to write in the Dailies tab.
   `@` cites a paper, and tasks (`- [ ]`) can be ticked in the preview. Search doesn't look in these notes yet.
 
 The page you stopped at and the order are saved in `database.changes.json` (tables `reading` and `read_next`).
@@ -63,7 +63,10 @@ It shows page 1 of the PDF, and one button per status, which moves on to the nex
 - **+ List** on a map adds a card listing papers: either those matching a filter (project, status, tag, venue, year),
   which follows the library, or papers you choose. Obsidian shows it as a text card with links. For a filter,
   that text is the list as it was when the map was last saved.
-- A project opens on its map: its papers on the left (drag one onto the map, or press **+**), the note of a paper on the right.
+- The bin at the top of a map deletes it. Its papers and their notes stay.
+- A project opens on a page with its notes, maps and papers. Its notes are the files in `Notes/<project>/`, in subfolders too:
+  press **+ Note** there, or **Rename** a note to `<project>/<name>` to move it in. The library can also be filtered by project.
+- A map has the papers of its project on the left (drag one onto the map, or press **+**), and the note of a paper on the right.
   On a phone the map is also an outline, which follows its links and groups. **All its papers, with filters** shows the list.
 - In the reader, **Read, open next** marks the paper as read and opens the next one to read, from the project whose map is open if there is one.
   **On your maps** shows what the paper is linked to, and puts it on another map.
@@ -106,9 +109,9 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 
 ### Topics
 
-The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. They are listed in the sidebar
-under **Scratch**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there. The arrow next to Scratch hides the topics.
-On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
+The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. The **Scratch** page
+shows them as folders, next to the PDFs that are in none, each with a picture of its first page. **+ Folder** makes a new one. Drop PDFs on a folder to keep them there, and drag a PDF onto a folder to file it.
+From the **⋯** of a PDF you can move it to another topic, delete it, or find its paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
 ## Preprint and official PDF of the same paper
