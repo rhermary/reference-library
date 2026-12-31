@@ -120,6 +120,13 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
   the other stays next to it as `<citekey>.<source>.pdf`) or delete the new one. An exact copy is pointed out.
 - **Not sure:** you pick the paper from the suggestions, your library, or an online search.
 
+### Notes on PDFs in Scratch
+
+A PDF in Scratch opens in a tab with its note and highlights next to it, like a paper. The note is `Papers/_Scratch/<topic>/<name of the PDF>.md`.
+It follows the PDF when you move it to another topic. If you rename or move the PDF in OneDrive, the app finds its note again the next time it reads Scratch;
+in a folder on this computer it can only do so when the name of the PDF stays the same.
+**Add to library** at the top finds its paper. The note and highlights then become the paper's; if the paper has a note already, yours goes below it under **Notes from Scratch**.
+
 ### Topics
 
 The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. The **Scratch** page

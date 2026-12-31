@@ -6,13 +6,16 @@
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { get, set } from "../cache";
 import { makeCitekey, uniqueCitekey } from "../citekey";
-import { normTitle, type Article } from "../db";
+import { normTitle, type Article, type Highlight } from "../db";
 import * as drive from "../drive";
 import { articleKey, findInLibrary, findOnline, readPageOne, type Match, type PageOne } from "../identify";
 import { queryFromFileName, type Candidate } from "../lookup";
 import { mainKind } from "../pdf";
 import { shortVenue } from "../venues";
 import * as scratch from "../scratch";
+import { asScratchPaper, dropNotes, findNotes, followPdf, giveNotes, hasNotes, rekeyHighlights, scratchNotePath } from "../scratchnotes";
+import { asPaper } from "../reviewfiles";
+import * as tabs from "../tabs";
 import { openAdd } from "./add";
 import { filters } from "./sidebar";
 
@@ -154,6 +157,8 @@ export async function refreshInbox(): Promise<void> {
     return old && (old.file.lastModified === f.lastModified || old.state === "working") ? old : newItem(f);
   })];
   renderAll();
+  tabs.pruneScratch(items.map((i) => i.file));
+  void findNotes(items.filter((i) => i.file.path).map((i) => i.file)).catch(() => undefined);
 }
 
 /** What was found before, unless the file was replaced since. */
@@ -264,6 +269,62 @@ async function resettle(title: string): Promise<void> {
   }
 }
 
+// ---------- Reading them ----------
+
+export const titleOf = (i: Item) =>
+  (i.match?.sure && i.match.article.title) || i.chosen?.title || i.page?.title || i.file.name.replace(/\.pdf$/i, "");
+
+export const paperOf = (i: Item): Article => asScratchPaper(i.file, titleOf(i));
+
+/** Open a PDF in a tab, with its note. */
+export async function openItem(item: Item, at?: Highlight): Promise<void> {
+  const a = paperOf(item);
+  await rekeyHighlights(a.citekey, a);
+  await (await import("../reader")).openPaper(a, { at });
+}
+
+/** Open the PDF this note is about. False if there is none. */
+export function openNoteOf(path: string): boolean {
+  const item = items.find((i) => i.file.path && scratchNotePath(i.file.path) === path);
+  if (item) void openItem(item);
+  return !!item;
+}
+
+/** Add the PDF that is in the reader. */
+export async function addShown(a: Article): Promise<void> {
+  const find = () => items.find((i) => i.file.path === a.pdf_path);
+  if (!find()) await refreshInbox();
+  const item = find();
+  if (item) await openInbox(item.topic, item);
+  else alert("This PDF isn't in Scratch any more.");
+}
+
+/** Leave the PDF if it is on screen: its file is about to move. True if it was. */
+function putAway(item: Item): boolean {
+  const on = tabs.activeTab()?.id === tabs.paperTab(paperOf(item)).id;
+  if (on) tabs.toUnder();
+  return on;
+}
+
+/** The papers PDFs of Scratch became, by the id of their tab. */
+const became = new Map<string, Article>();
+
+/** The PDF is this paper's now: its note, highlights and tab too. Returns what to tell if the note couldn't be moved. */
+async function handOver(item: Item, a: Article): Promise<string> {
+  const { id } = tabs.paperTab(paperOf(item));
+  let problem = "";
+  try {
+    await giveNotes(item.file, a);
+  } catch (err) {
+    problem = ` Its note is still in ${scratchNotePath(item.file.path)}: ${errorText(err)}.`;
+  }
+  app.closePaper(id);
+  const now = lib().get(a.citekey, a.title) ?? a;
+  tabs.replaced(id, tabs.paperTab(now));
+  became.set(id, now);
+  return problem;
+}
+
 // ---------- Actions ----------
 
 /** A paper sent to a reviewer says so on every page (CVPR, ICCV, ECCV…). Its title must not be sent to a search engine. */
@@ -275,6 +336,10 @@ async function toReviews(item: Item): Promise<void> {
   const bytes = await drive.downloadById(id);
   closePanel("inbox");
   await app.addReviews([new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" })], async () => {
+    putAway(item);
+    // The paper just added.
+    const review = [...lib().reviews()].sort((a, b) => b.added.localeCompare(a.added))[0];
+    if (review && hasNotes(item.file)) await handOver(item, asPaper(review));
     await drive.removeItem(id);
     gone.add(item.file.path);
     items = items.filter((i) => i !== item);
@@ -289,6 +354,7 @@ const isEasy = (i: Item) => !i.picking && (isNew(i) || isMissingPdf(i));
 /** Run an action on an item that takes it out of the list. */
 async function finish(item: Item, message: string, title: string | null, action: () => Promise<string>): Promise<void> {
   step(item, message);
+  const reading = putAway(item);
   try {
     const done = await action();
     gone.add(item.file.path);
@@ -300,6 +366,10 @@ async function finish(item: Item, message: string, title: string | null, action:
     if (only === item) closePanel("inbox");
     app.refresh();
     app.redrawMap();
+    // It was being read: go on in the paper's tab.
+    const { id } = tabs.paperTab(paperOf(item));
+    const next = became.get(id);
+    if (reading && next) void import("../reader").then((r) => r.openPaper(next));
   } catch (err) {
     // Look again: the paper may have been added, or have a PDF now.
     await settle(item).catch(() => undefined);
@@ -320,7 +390,7 @@ const attach = (item: Item, a: Article) =>
   finish(item, "Moving the PDF…", a.title, async () => {
     await scratch.fileAs(item.file, a, item.page!.source);
     await keepTopic(item, a);
-    return `Attached the PDF to ${a.citekey}.`;
+    return `Attached the PDF to ${a.citekey}.${await handOver(item, a)}`;
   });
 
 function addNew(item: Item): Promise<void> {
@@ -335,7 +405,7 @@ function addNew(item: Item): Promise<void> {
     const added = lib().get(citekey, c.title)!;
     await scratch.fileAs(item.file, added, item.page!.source);
     await keepTopic(item, added);
-    return `Added ${citekey}.`;
+    return `Added ${citekey}.${await handOver(item, added)}`;
   });
 }
 
@@ -377,15 +447,18 @@ async function pick(item: Item, a: Article): Promise<void> {
 export async function remove(item: Item): Promise<void> {
   const where = drive.hasRecycleBin() ? "It goes to the OneDrive recycle bin." : "It is deleted from this computer.";
   // Nothing is lost when the library has the very same file.
-  if (!item.identical && !confirm(`Delete ${item.file.name}? ${where}`)) return;
+  if (!item.identical && !confirm(`Delete ${item.file.name}${hasNotes(item.file) ? " with its note and highlights" : ""}? ${where}`)) return;
   await finish(item, "Deleting…", null, async () => {
     await drive.removeItem(item.file.id);
     const a = item.identical && item.match?.article;
     if (a) await keepTopic(item, a);
+    let more = "";
+    if (a) more = await handOver(item, a);
+    else await dropNotes(item.file).catch(() => undefined);
     // The database may not have known about the PDF that is there.
     if (a && item.current && a.pdf_path !== item.current.path)
       await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path: item.current.path, date: today() });
-    return `Deleted ${item.file.name}.`;
+    return `Deleted ${item.file.name}.${more}`;
   });
 }
 
@@ -409,14 +482,19 @@ export async function moveTo(item: Item, topic: string): Promise<void> {
   const before = item.state;
   step(item, "Moving…");
   try {
-    const from = item.file.path;
-    item.file = await scratch.moveToTopic(item.file, topic);
+    putAway(item);
+    const old = item.file;
+    const from = old.path;
+    const tab = tabs.paperTab(paperOf(item)).id;
+    item.file = await scratch.moveToTopic(old, topic);
     item.topic = topic;
     gone.add(from);
     gone.delete(item.file.path);
     item.state = before;
     item.message = "";
     lastDone = `Moved ${item.file.name} to ${topic || scratch.scratchFolder()}.`;
+    tabs.replaced(tab, tabs.paperTab(paperOf(item)));
+    await followPdf(old, item.file).catch((err) => (lastDone += ` Its note is still in ${scratchNotePath(from)}: ${errorText(err)}.`));
     await remember(item);
   } catch (err) {
     item.state = before;
@@ -454,13 +532,13 @@ async function onClick(e: Event): Promise<void> {
       return finish(item, "Moving the PDF…", a!.title, async () => {
         await scratch.keepBoth(item.file, a!, item.current!, item.page!.source);
         await keepTopic(item, a!);
-        return `Kept both PDFs of ${a!.citekey}.`;
+        return `Kept both PDFs of ${a!.citekey}.${await handOver(item, a!)}`;
       });
     case "replace":
       return finish(item, "Moving the PDFs…", a!.title, async () => {
         await scratch.replaceCurrent(item.file, a!, item.current!, item.page!.source);
         await keepTopic(item, a!);
-        return `${a!.citekey} now uses the new PDF. The previous one is kept next to it.`;
+        return `${a!.citekey} now uses the new PDF. The previous one is kept next to it.${await handOver(item, a!)}`;
       });
     case "remove": return remove(item);
     case "dismiss": return dismiss(item);

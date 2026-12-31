@@ -10,9 +10,9 @@ import { allDrawings, dailies, dailyFiles, excerpt, freeNotes, hasWords, nameOf,
 import { asPaper } from "../reviewfiles";
 import { topicOf } from "../scratch";
 import { shortVenue } from "../venues";
-import { allTopics, itemsOf } from "./inbox";
+import { allTopics, itemsOf, openItem as openPdf, paperOf, titleOf } from "./inbox";
+import { scratchText } from "../scratchnotes";
 import { closeDrawer, allMaps, go } from "./nav";
-import { toMain } from "../tabs";
 import { dayText } from "../dailynote";
 import { searchDailies } from "../dailysearch";
 import { openFound } from "./writing";
@@ -148,14 +148,19 @@ function papers(query: string, words: string[]): Group {
   return { kind: "papers", found, total };
 }
 
+const inScratch = () => ["", ...allTopics()].flatMap(itemsOf).filter((i) => i.file.path);
+
 function highlights(words: string[], reviews: Review[]): Group {
   const found: Found[] = [];
   const known = new Set<string>();
   const papersToReview = reviews.map(asPaper);
+  const waiting = online() ? inScratch() : [];
   const squash = (s: string) => s.replace(/\s+/g, " ").trim();
   for (const h of lib().findHighlights(words)) {
     const review = papersToReview.find((p) => p.citekey === h.citekey);
     const a = lib().get(h.citekey, h.title) ?? review;
+    const pdf = a ? undefined : waiting.find((i) => paperOf(i).citekey === h.citekey);
+    if (pdf) found.push({ title: excerpt(h.text, words), from: `Scratch, p. ${h.page} · ${titleOf(pdf)}`, text: h.comment && excerpt(h.comment, words), open: () => leave(() => openPdf(pdf, h)) });
     if (!a) continue;
     known.add(`${h.citekey} ${squash(h.text)}`);
     found.push({ title: excerpt(h.text, words), from: `${citeLabel(a)}, p. ${h.page} · ${a.title}`, text: h.comment && excerpt(h.comment, words), open: () => read(a, h) });
@@ -224,20 +229,15 @@ function reviewsWith(words: string[], reviews: Review[]): Group {
 }
 
 function scratch(words: string[]): Group {
-  const found = ["", ...allTopics()].flatMap((topic) =>
-    itemsOf(topic)
-      .filter((i) => i.file.path && hasWords(`${topic} ${i.file.name} ${i.chosen?.title ?? i.page?.title ?? ""}`, words))
-      .map((i) => ({
-        title: i.chosen?.title || i.file.name,
-        from: topicOf(i.file.path) || "Not in a topic",
-        text: i.chosen?.title ? i.file.name : "",
-        open: () => leave(async () => {
-          toMain();
-          app.showTopic(topic);
-          await (await import("../viewer")).previewPdf(i.file.path, i.file.name, () => {});
-        }),
-      })),
-  );
+  const found = inScratch()
+    .map((i) => ({ i, topic: topicOf(i.file.path), note: scratchText(i.file.path) }))
+    .filter(({ i, topic, note }) => hasWords(`${topic} ${i.file.name} ${titleOf(i)} ${note}`, words))
+    .map(({ i, topic, note }) => ({
+      title: titleOf(i),
+      from: topic || "Not in a topic",
+      text: hasWords(note, words) ? excerpt(note, words) : i.chosen?.title ? i.file.name : "",
+      open: () => leave(() => openPdf(i)),
+    }));
   return { kind: "scratch", found, total: found.length };
 }
 

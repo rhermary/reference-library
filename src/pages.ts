@@ -2,6 +2,7 @@
 //   Dailies/2024/09_Sep/24-09-18.md   the note of a day
 //   Notes/<any folders>/<name>.md     free notes
 //   Papers/<citekey>.md               the notes of papers (see notes.ts): only linked to and searched from here
+//   Papers/_Scratch/<topic>/<PDF>.md  the notes of PDFs in Scratch (see scratchnotes.ts)
 //   <folder of a note>/attachments/   images and files added to the notes of that folder
 // The list of files, and the text of the notes, are kept on this device: for search, links and offline.
 

@@ -9,6 +9,8 @@ import { dayTyped, searchDailies } from "../dailysearch";
 import { icon } from "../icons";
 import { NOTES_FOLDER, loadNote, removeNote, saveNote } from "../notes";
 import { PageNote } from "../pagenote";
+import { isScratchNote } from "../scratchnotes";
+import { openNoteOf } from "./inbox";
 import type { Article } from "../db";
 import { cleanName, dailies, dailyFiles, dailyPath, dayOf, fileUrl, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, projectFolder, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
 
@@ -446,6 +448,7 @@ function openLink(target: string, from: string): void {
   const day = dayOf(nameOf(path ?? name));
   if (path && isPaperNote(path)) return openPaper(path);
   if (path && isDrawing(path)) return void openSketch(path);
+  if (path && isScratchNote(path) && openNoteOf(path)) return;
   // From a paper's note or a map, the pop-up would stay over it.
   document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => d.querySelector<HTMLElement>("[data-close]")?.click());
   if (day) {
@@ -474,6 +477,7 @@ async function openSketch(path: string): Promise<void> {
 export async function openFound(path: string): Promise<void> {
   if (isPaperNote(path)) return openPaper(path);
   if (isDrawing(path)) return openSketch(path);
+  if (isScratchNote(path) && openNoteOf(path)) return;
   const day = [...dailies()].find(([, p]) => p === path)?.[0];
   goTo(day ? "dailies" : "notes");
   if (!day) return openPage(path);
