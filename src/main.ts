@@ -17,6 +17,7 @@ import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
 import { openAdd } from "./views/add";
+import { initReviews } from "./views/reviews";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
@@ -350,10 +351,12 @@ initNav();
 initSidebar(renderResults);
 initInbox();
 initTopics();
+initReviews();
 
 app.refresh = () => {
   refreshFilters();
   renderResults();
+  if (app.openReviews) app.showReviews(true);
 };
 
 function showLibrary() {

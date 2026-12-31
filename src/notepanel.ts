@@ -8,7 +8,7 @@ import { commit, esc, lib } from "./app";
 import type { Article, Highlight } from "./db";
 import { createEditor, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
-import { body, loadNote, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
+import { body, loadNote, notePathOf, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
 import { ConflictError } from "./drive";
 
 export const COLORS: Record<string, string> = {
@@ -69,7 +69,7 @@ export class NotePanel {
     this.root.innerHTML = `
       <div class="note-tools row">
         <button class="ghost small note-mode">Preview</button>
-        <span class="muted small note-path">Notes/${esc(a.citekey)}.md</span>
+        <span class="muted small note-path">${esc(notePathOf(a))}</span>
         <span class="muted small note-state">Loading…</span>
       </div>
       <div class="warn note-conflict" hidden></div>

@@ -8,6 +8,7 @@ import { get, set } from "../cache";
 import { whichPaper } from "../identify";
 import { queryFromFileName } from "../lookup";
 import { pdfPathFor } from "../pdf";
+import { REVIEWS_FOLDER } from "../reviewfiles";
 import { scratchFolder, topicOf } from "../scratch";
 import { openAdd } from "./add";
 import { openInbox } from "./inbox";
@@ -66,6 +67,8 @@ export async function openOrganise(): Promise<void> {
   let files: drive.FileEntry[];
   try {
     files = await drive.listPdfs((n) => ($("org-msg").textContent = `Found ${n} PDFs so far…`));
+    // Papers to review are not in the library.
+    files = files.filter((f) => !f.path.startsWith(`${REVIEWS_FOLDER}/`));
   } catch (err) {
     $("org-msg").textContent = `Could not list the PDFs: ${(err as Error).message}`;
     return;

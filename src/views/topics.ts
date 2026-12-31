@@ -35,6 +35,7 @@ export function initTopics(): void {
 }
 
 function showTopic(topic: string | null): void {
+  if (app.openReviews) app.showReviews(false);
   const opened = topic !== app.openTopic;
   app.openTopic = topic;
   $("library").classList.toggle("on-topic", topic !== null);

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Merge the changes made in the Reference Library app into the SQLite database.
 
-The app saves statuses, tags, projects, highlights, PDF records and added papers in
-database.changes.json and leaves database.sqlite alone. Run this when a Python
-tool needs to see them in the database itself. Running it twice is harmless.
+The app saves statuses, tags, projects, highlights, PDF records, papers to
+review and added papers in database.changes.json and leaves database.sqlite
+alone. Run this when a Python tool needs to see them in the database itself.
+Running it twice is harmless.
 
     python3 tools/merge_changes.py --db database.sqlite --changes database.changes.json
     python3 tools/merge_changes.py --db database.sqlite --changes database.changes.json --gzip
@@ -40,6 +41,10 @@ def ensure_schema(db: sqlite3.Connection) -> None:
     db.execute(
         "CREATE TABLE IF NOT EXISTS highlights(id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, "
         "rects TEXT, text TEXT, color TEXT, comment TEXT, created TEXT)"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, title TEXT, venue TEXT, year INTEGER, number TEXT, "
+        "due TEXT, status TEXT, link TEXT, base TEXT, pdf INTEGER, added TEXT)"
     )
     db.execute("CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title)")
 
@@ -125,6 +130,12 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
         db.execute("DELETE FROM highlights WHERE id = ?", (c["id"],))
     elif kind == "venue":
         set_venue(db, c)
+    elif kind == "review":
+        r = c["review"]
+        cols = ("id", "title", "venue", "year", "number", "due", "status", "link", "base", "pdf", "added")
+        db.execute(f"INSERT OR REPLACE INTO reviews ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [r[k] for k in cols])
+    elif kind == "review-delete":
+        db.execute("DELETE FROM reviews WHERE id = ?", (c["id"],))
     elif kind == "project":
         db.execute("INSERT OR IGNORE INTO projects (name) VALUES (?)", (c["name"],))
     elif kind == "assign":
