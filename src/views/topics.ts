@@ -118,11 +118,11 @@ function render(): void {
   papers = found.papers;
   const { total } = found;
   const html = `
-    <h2>${esc(topic || "Inbox")}</h2>
+    <h2>${esc(topic || "Scratch")}</h2>
     <p class="muted">${
       topic
         ? `Drop PDFs here to keep them in <code>${esc(scratchFolder())}/${esc(topic)}</code>. They only join your library when you add them.`
-        : "PDFs waiting to be added to your library. Drop more anywhere in the app. To keep some on a subject for later, make a topic with + next to Inbox."
+        : "PDFs waiting to be added to your library. Drop more anywhere in the app. To keep some on a subject for later, make a topic with + next to Scratch."
     }</p>
     <div class="row wrap">
       <label class="small button ghost">Choose PDFs<input type="file" accept="application/pdf,.pdf" multiple hidden /></label>

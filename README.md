@@ -34,7 +34,7 @@ The page you stopped at and the order are saved in `database.changes.json` (tabl
 
 The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 
-- **Dailies:** `dailies/2024/09_Sep/24-09-18.md`. New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` still show.
+- **Dailies:** `dailies/2024/09_Sep/24-09-18.md`. New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` are moved there. If a day has a note in both places, the old one stays where it is and is listed apart.
 - **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. A file directly in `Notes/` named after a citekey is the note of that paper, and stays with it.
 - **Images and files:** paste or drop them in a note, or press **Attach**. They go in an `attachments` folder next to the note, and are written as in Obsidian, `![[Pasted image 20250606155512.png]]`.
 - **Drawings:** press **Draw** in a note, or **+ Drawing** in the Notes tab, for a drawing made with Excalidraw. Click a drawing in a note to change it.
@@ -89,7 +89,7 @@ at most twice a day and keeps it for offline use; nothing about your library is 
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can
-deal with them later; **Inbox** in the sidebar lists what is waiting, including files you put directly in that folder yourself.
+deal with them later; **Scratch** in the sidebar lists what is waiting, including files you put directly in that folder yourself.
 The app reads each first page (title, arXiv id, DOI), looks in your library, then online. Then, with one click:
 
 - **New paper:** it is added, and the PDF moves to `PDFs/<VENUE>-<YEAR>/<citekey>.pdf`.
@@ -101,7 +101,7 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 ### Topics
 
 The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. They are listed in the sidebar
-under **Inbox**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there.
+under **Scratch**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there.
 On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
@@ -136,11 +136,11 @@ In Chrome or Edge on a computer, **Open a folder** (on the start page, or in Set
 of the app folder without OneDrive or a sign-in. The folder is laid out like the one in OneDrive:
 
 ```
-database.sqlite   database.changes.json   PDFs/   Notes/   Maps/   Reviews/   Daily/
+database.sqlite   database.changes.json   PDFs/   Notes/   Maps/   Reviews/   dailies/
 ```
 
 Everything is saved in that folder and nowhere else. It is not synced with OneDrive: copy
-`database.changes.json`, `Notes/`, `Maps/`, `Reviews/` and `Daily/` back yourself if you want the changes there.
+`database.changes.json`, `Notes/`, `Maps/`, `Reviews/` and `dailies/` back yourself if you want the changes there.
 Brave needs `brave://flags/#file-system-access-api` turned on. Safari and Firefox don't let web apps write to a folder.
 
 After the first visit the app itself also opens without internet, so a local folder works fully offline.

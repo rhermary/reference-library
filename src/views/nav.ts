@@ -1,4 +1,4 @@
-// Main sidebar: Today, Library, Inbox (with the topics of _Scratch), Dailies, Notes and Reviews and dates, then the
+// Main sidebar: Today, Library, Scratch (with the topics of _Scratch), Dailies, Notes and Reviews and dates, then the
 // projects, each with its mind maps under it, and the tools and settings at the bottom.
 // On a phone the main pages are also tabs at the bottom of the screen.
 
@@ -202,7 +202,7 @@ export function renderNav(): void {
       <li>${pageButton("library", page === "library", "library", "Library", lib().total().toLocaleString())}</li>
       ${
         canMap
-          ? `<li><div class="nav-row">${pageButton("inbox", page === "inbox", "inbox", "Inbox", String(waiting() || ""))}<button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
+          ? `<li><div class="nav-row">${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() || ""))}<button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
         ${addingTopic ? nameForm("topic", "Topic name") : ""}
         <ul>${allTopics()
           .map(

@@ -8,10 +8,10 @@ import { lib } from "./app";
 import { del, get, set } from "./cache";
 import { LINK } from "./cite";
 import * as drive from "./drive";
-import { NOTES_FOLDER, noteIndex } from "./notes";
+import { NOTES_FOLDER, noteIndex, notePending } from "./notes";
 
 export const DAILIES_FOLDER = "dailies";
-/** Where the app put daily notes before the Dailies tab: Daily/YYYY-MM-DD.md. */
+/** Where the app put daily notes before the Dailies tab: Daily/YYYY-MM-DD.md. They are moved to the new place. */
 const OLD_DAILIES = "Daily";
 const ATTACHMENTS = "attachments";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -67,11 +67,48 @@ export function dailies(): Map<string, string> {
 /** The file of a day's note, whether it exists or not. */
 export async function dailyPath(day: string): Promise<string> {
   const known = dailies().get(day);
-  if (known) return known;
-  const old = `${OLD_DAILIES}/${day}.md`;
-  if (!listed && (await drive.getItemOrNull(old).catch(() => null))) return old;
-  return newDailyPath(day);
+  if (known && !under(known, OLD_DAILIES)) return known;
+  const old = known ?? `${OLD_DAILIES}/${day}.md`;
+  // Written offline there: it is uploaded first, and moved the next time.
+  if (await notePending(old)) return old;
+  if (!known && listed) return newDailyPath(day);
+  return (await moveOld(old)) ? newDailyPath(day) : old;
 }
+
+/** Files on their way to the new place, by their old path. */
+const moving = new Map<string, Promise<boolean>>();
+let moves = 0;
+
+/** Move a day's note from the old place. False if it is still there. */
+function moveOld(old: string): Promise<boolean> {
+  let move = moving.get(old);
+  if (!move) {
+    move = (async () => {
+      const now = newDailyPath(dayOf(nameOf(old))!);
+      let there = files.has(old);
+      try {
+        const item = await drive.getItemOrNull(old);
+        if (!item) return true;
+        there = true;
+        // Both are there: the one in the new place is the day's note, the old one stays as a file of its own.
+        if (await drive.getItemOrNull(now)) return true;
+        await drive.moveItem(item.id, folderOf(now), `${nameOf(now)}.md`);
+        moves++;
+        const was = files.get(old);
+        files.delete(old);
+        if (was) files.set(now, { ...was, id: "", modified: "" });
+        return true;
+      } catch {
+        return !there;
+      }
+    })().finally(() => moving.delete(old));
+    moving.set(old, move);
+  }
+  return move;
+}
+
+/** Every Markdown file of the Dailies tab, days or not. */
+export const dailyFiles = (): string[] => [...files.keys()].filter((p) => isNote(p) && !isDrawing(p) && (under(p, DAILIES_FOLDER) || under(p, OLD_DAILIES)));
 
 // ---------- Notes ----------
 
@@ -89,7 +126,17 @@ export const pageText = (path: string): string => (isTop(path) ? noteIndex.get(n
 /** Read the list of files again, and the text of the notes that changed. */
 export async function syncPages(): Promise<void> {
   if (!files.size) for (const [path, f] of Object.entries((await get<Record<string, PageFile>>(INDEX_KEY)) ?? {})) files.set(path, f);
-  const found = (await Promise.all([DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER].map((f) => drive.listFolder(f, DEPTH)))).flat();
+  const list = async () => (await Promise.all([DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER].map((f) => drive.listFolder(f, DEPTH)))).flat();
+  const before = moves;
+  let found = await list();
+  const taken = new Set(found.filter((f) => isDaily(f.path) && under(f.path, DAILIES_FOLDER)).map((f) => dayOf(nameOf(f.path))));
+  for (const { path } of found) {
+    if (!isDaily(path) || !under(path, OLD_DAILIES) || taken.has(dayOf(nameOf(path)))) continue;
+    // Not under the hands of someone writing in it.
+    if (document.querySelector(`[data-note-path="${CSS.escape(path)}"]`) || (await notePending(path))) continue;
+    await moveOld(path);
+  }
+  if (moves !== before) found = await list();
   const todo: { path: string; id: string }[] = [];
   const there = new Set(found.map((f) => f.path));
   for (const path of [...files.keys()]) if (!there.has(path)) files.delete(path);
