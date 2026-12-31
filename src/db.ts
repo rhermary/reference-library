@@ -170,6 +170,8 @@ export interface SearchOptions {
   /** official | arxiv | submission | unknown | none (no PDF) */
   pdf?: string | null;
   limit?: number;
+  /** Search the text in the paper's own fields only, not in its notes and highlights. */
+  own?: boolean;
 }
 
 export interface Facet {
@@ -443,14 +445,19 @@ export class Library {
     );
   }
 
-  private where({ text = "", read = null, project = null, venue = null, year = null, tag = null, pdf = null }: SearchOptions): [string, SqlValue[]] {
+  private where({ text = "", read = null, project = null, venue = null, year = null, tag = null, pdf = null, own = false }: SearchOptions): [string, SqlValue[]] {
     const where: string[] = [];
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+      const like = `%${word}%`;
+      if (own) {
+        where.push("(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ? OR a.year = ?)");
+        params.push(like, like, like, like, like, Number(word) || null);
+        continue;
+      }
       where.push(`(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ?
         OR a.citekey IN (SELECT value FROM json_each(?))
         OR (a.citekey, a.title) IN (SELECT citekey, title FROM highlights WHERE text LIKE ? OR comment LIKE ?))`);
-      const like = `%${word}%`;
       params.push(like, like, like, like, like, JSON.stringify(notesWith(word)), like, like);
     }
     if (read !== null) {
@@ -514,6 +521,18 @@ export class Library {
     return this.rows<Record<string, SqlValue>>(
       "SELECT * FROM highlights WHERE citekey = ? AND title = ? ORDER BY page, created",
       [citekey, title],
+    ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
+  }
+
+  /** The highlights with every one of these words, in their text or their comment, the last made first. */
+  findHighlights(words: string[]): Highlight[] {
+    if (!words.length) return [];
+    return this.rows<Record<string, SqlValue>>(
+      `SELECT * FROM highlights h WHERE ${words.map(() => "(text LIKE ? OR comment LIKE ?)").join(" AND ")}
+          AND NOT EXISTS (SELECT 1 FROM highlights c WHERE c.id = 'copy-' || h.id AND c.citekey = h.citekey AND c.title = h.title)
+          AND NOT EXISTS (SELECT 1 FROM highlights_deleted d WHERE d.id = 'copy-' || h.id)
+        ORDER BY created DESC`,
+      words.flatMap((w) => [`%${w}%`, `%${w}%`]),
     ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
   }
 

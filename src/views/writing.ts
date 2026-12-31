@@ -341,6 +341,17 @@ async function openSketch(path: string): Promise<void> {
   if (app.openWriting) render();
 }
 
+/** Open a file of the two tabs, where it belongs. */
+export async function openFound(path: string): Promise<void> {
+  if (isPaperNote(path)) return openPaper(path);
+  if (isDrawing(path)) return openSketch(path);
+  const day = [...dailies()].find(([, p]) => p === path)?.[0];
+  goTo(day ? "dailies" : "notes");
+  if (!day) return openPage(path);
+  reading("dailies", true);
+  await daily.open(day);
+}
+
 function openPaper(path: string): void {
   void import("../notepopup").then((p) => p.openCited(nameOf(path)));
 }
@@ -391,19 +402,7 @@ async function onClick(e: Event): Promise<void> {
     return renderList();
   }
   if (d.path) {
-    if (isPaperNote(d.path)) {
-      openPaper(d.path);
-      return;
-    }
-    if (isDrawing(d.path)) return openSketch(d.path);
-    const day = [...dailies()].find(([, p]) => p === d.path)?.[0];
-    if (day) {
-      goTo("dailies");
-      reading("dailies", true);
-      return daily.open(day);
-    }
-    if (app.openWriting !== "notes") goTo("notes");
-    return openPage(d.path);
+    return openFound(d.path);
   }
   if (d.newDrawing !== undefined) {
     const { newDrawingPath } = await import("../drawing");

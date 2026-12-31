@@ -41,6 +41,11 @@ The two tabs read Obsidian folders as they are. Copy them into the app's folder:
   They are `.excalidraw.md` files, the format of Obsidian's Excalidraw plugin, and existing ones open too. Chinese and Japanese in drawings use a font that is downloaded from Excalidraw's own server.
 - **Links:** type `[[` to link a note. Notes that link to the open one are listed under it, and renaming a note updates the links to it.
 
+## Search everything
+
+The search at the top (`⌘K`, or `Ctrl+K` on Windows) looks for papers by title, author, venue, year, tag or citekey, and for text in highlights, notes, dailies, drawings, maps, reviews and the names of the PDFs in Scratch.
+A result must have all the words. The arrows go through the results and `Enter` opens one: a highlight opens the PDF at its page. The text inside PDFs isn't searched.
+
 ## Fast screening
 
 **Screen**, next to the library's filters, goes through the papers of the current search one by one: those "Not Read", or those with the status chosen in the filters.

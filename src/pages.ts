@@ -118,6 +118,9 @@ export const freeNotes = (): string[] => [...files.keys()].filter((p) => isNote(
 /** Drawings with a place of their own among the notes: the others are in the attachments of a note. */
 export const freeDrawings = (): string[] => [...files.keys()].filter((p) => isDrawing(p) && under(p, NOTES_FOLDER) && !/\/attachments\//i.test(p));
 
+/** Every drawing, those of notes included. */
+export const allDrawings = (): string[] => [...files.keys()].filter(isDrawing);
+
 /** Of a drawing, only the texts are of use here. */
 const kept = (path: string, text: string) => (isDrawing(path) ? text.replace(/^(?:%%[ \t]*\n)?#+ Drawing[ \t]*$[\s\S]*/m, "") : text);
 
@@ -190,17 +193,33 @@ export interface Hit {
   snippet: string;
 }
 
+export const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+export function hasWords(text: string, words: string[]): boolean {
+  const low = text.toLowerCase();
+  return words.every((w) => low.includes(w));
+}
+
+/** The part of a text around the first of the words, on one line. */
+export function excerpt(text: string, words: string[]): string {
+  const low = text.toLowerCase();
+  const first = Math.min(...words.map((w) => low.indexOf(w)).filter((i) => i >= 0), text.length);
+  let at = first === text.length ? 0 : Math.max(0, first - 30);
+  // From the start of the line, or at least of a word.
+  const line = text.lastIndexOf("\n", first - 1) + 1;
+  const word = text.indexOf(" ", at) + 1;
+  if (at && line >= at) at = line;
+  else if (at && word && word <= first) at = word;
+  return (at ? "…" : "") + plain(text.slice(at, at + 200));
+}
+
 /** Notes with every word of the query, in their name or their text. */
 export function searchPages(paths: Iterable<string>, query: string): Hit[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = wordsOf(query);
   const out: Hit[] = [];
   for (const path of paths) {
     const text = pageText(path);
-    const low = text.toLowerCase();
-    const name = path.toLowerCase();
-    if (!words.every((w) => low.includes(w) || name.includes(w))) continue;
-    const at = Math.max(0, Math.min(...words.map((w) => low.indexOf(w)).filter((i) => i >= 0), text.length) - 30);
-    out.push({ path, snippet: (at ? "…" : "") + plain(text.slice(at === text.length ? 0 : at, at + 200)) });
+    if (hasWords(`${path}\n${text}`, words)) out.push({ path, snippet: excerpt(text, words) });
   }
   return out;
 }
