@@ -31,8 +31,6 @@ export interface PanelOptions {
   onHighlights?: () => void;
   /** The user wants to say where a highlight goes on the main PDF. */
   onPlace?: (h: Shown) => void;
-  /** Show an existing note rendered rather than in the editor. */
-  startInPreview?: boolean;
   /** Stays open under the reader and the pop-up, so it follows the changes made there. */
   behind?: boolean;
 }
@@ -114,6 +112,10 @@ export class NotePanel {
       void insertDrawing(this.view, notePathOf(a));
     };
     this.$("note-preview").onclick = (e) => {
+      if ((e.target as HTMLElement).closest("[data-write]") && this.view) {
+        this.setPreview(false);
+        return this.view.dispatch({ selection: { anchor: this.view.state.doc.length }, scrollIntoView: true });
+      }
       const key = clickedCite(e.target);
       if (!key) return;
       e.preventDefault();
@@ -156,6 +158,8 @@ export class NotePanel {
     try {
       const note = await loadNote(a);
       if (this.paper !== a) return;
+      // To read at first. Loaded again, it stays as it is.
+      const first = !this.note;
       this.note = note;
       // Highlights made in Adobe are only known from the note until the PDF is opened.
       const { items, rest } = parseAnnotations(note.text);
@@ -181,7 +185,7 @@ export class NotePanel {
         popupParent: this.root.closest<HTMLElement>("dialog, #viewer") ?? undefined,
       });
       this.setState(note.localOnly ? "On this device only" : note.eTag ? "Saved" : "New note");
-      if (!this.$("note-preview").hidden || (this.options.startInPreview && note.eTag)) this.setPreview(true);
+      if (!this.$("note-preview").hidden || first) this.setPreview(true);
       this.renderHighlights();
       if (this.dirty) this.touch(500);
     } catch (err) {
@@ -196,7 +200,12 @@ export class NotePanel {
 
   private setPreview(on: boolean) {
     if (!this.view) return;
-    if (on) this.$("note-preview").innerHTML = renderMarkdown(textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, ""), this.note?.path);
+    if (on) {
+      const text = textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, "");
+      // A new note only has the paper's title.
+      const empty = !text.replace(/^\s*# .*/, "").trim();
+      this.$("note-preview").innerHTML = renderMarkdown(text, this.note?.path) + (empty ? `<p><button class="link" data-write>Nothing written yet. Click to write.</button></p>` : "");
+    }
     this.$("note-preview").hidden = !on;
     this.$("note-edit").hidden = on;
     this.$("note-mode").textContent = on ? "Edit" : "Preview";

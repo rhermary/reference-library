@@ -110,7 +110,7 @@ function showMain(): void {
 
 // ---------- Opening, changing and closing ----------
 
-/** Something is being shown: give it a tab, or the present tab with `replace`. */
+/** Something is being shown: give it a tab, or go to the one it has. With `replace` the present tab is closed: only for a paper just read. */
 export function opened(tab: Tab, replace = false): void {
   if (tab.kind !== "paper") {
     app.leavePaper();
@@ -236,7 +236,7 @@ const MAP_WIDTH = 165;
 const DOC_WIDTH = 165;
 const MORE_WIDTH = 75;
 const NARROW = 480;
-const ICONS: Record<Tab["kind"], IconName> = { paper: "paper", map: "project", note: "notes" };
+const ICONS: Record<Tab["kind"], IconName> = { paper: "paper", map: "map", note: "notes" };
 
 export function drawTabs(): void {
   // Another page took the place of the note by itself, for example after dropping PDFs.

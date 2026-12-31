@@ -167,9 +167,9 @@ initWorkspace({
   },
 });
 
-/** Open a map in its tab, optionally at a paper. With `create`, a map that doesn't exist yet is saved right away. `replace` uses the present tab. */
-export async function openMap(path: string, { create = false, at, add, replace }: { create?: boolean; at?: Article; add?: Article; replace?: boolean } = {}): Promise<void> {
-  tabs.opened(tabs.fileTab("map", path), replace);
+/** Open a map in its tab, optionally at a paper. With `create`, a map that doesn't exist yet is saved right away. */
+export async function openMap(path: string, { create = false, at, add }: { create?: boolean; at?: Article; add?: Article } = {}): Promise<void> {
+  tabs.opened(tabs.fileTab("map", path));
   if (!map || app.openMapPath !== path) await showMap(path, create);
   if (app.openMapPath !== path || !map) return;
   const n = at && canvas.nodes.find((x) => x.type === "file" && paperFor(x.file)?.citekey === at.citekey);

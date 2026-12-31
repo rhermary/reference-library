@@ -107,8 +107,7 @@ function onClick(e: Event) {
     return;
   }
   if (map !== undefined) {
-    // Among the maps of the open one, it takes its place.
-    void openMap(map, false, !!el.closest("#maps-tabs") && !(e as MouseEvent).metaKey && !(e as MouseEvent).ctrlKey);
+    void openMap(map);
   } else if (newMap !== undefined) {
     addingTo = addingTo === newMap ? null : newMap;
     addingProject = false;
@@ -147,10 +146,10 @@ async function onSubmit(form: HTMLFormElement) {
   }
 }
 
-async function openMap(path: string, create = false, replace = false) {
+async function openMap(path: string, create = false) {
   closeDrawer();
   const m = await import("../maps");
-  await m.openMap(path, { create, replace });
+  await m.openMap(path, { create });
 }
 
 const mapButton = (m: MapFile, label = m.name) =>

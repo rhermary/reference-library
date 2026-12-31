@@ -99,7 +99,7 @@ function render(): void {
         <section class="card" aria-label="Maps">
           ${head("Maps", maps.length, `<button class="small" data-act="new-map">+ Map</button>`)}
           ${naming === "map" ? nameForm("Map name") : ""}
-          ${maps.length ? `<ul class="project-files">${maps.map((m) => `<li><button data-map-file="${esc(m.path)}">${icon("project")}<span class="title">${esc(m.name)}</span><span class="muted">${esc(day(m.modified))}</span></button></li>`).join("")}</ul>` : `<p class="muted">No maps yet.</p>`}
+          ${maps.length ? `<ul class="project-files">${maps.map((m) => `<li><button data-map-file="${esc(m.path)}">${icon("map")}<span class="title">${esc(m.name)}</span><span class="muted">${esc(day(m.modified))}</span></button></li>`).join("")}</ul>` : `<p class="muted">No maps yet.</p>`}
         </section>
       </div>`
           : ""

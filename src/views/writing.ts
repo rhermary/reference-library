@@ -234,11 +234,11 @@ function closePage(): Promise<void> {
   return page.close();
 }
 
-/** Open a note in its tab. `replace` uses the present one. */
-async function openPage(path: string, { write = false, replace = false } = {}): Promise<void> {
+/** Open a note in its tab. */
+async function openPage(path: string, { write = false } = {}): Promise<void> {
   form = null;
   problem = "";
-  tabs.opened(tabs.fileTab("note", path), replace);
+  tabs.opened(tabs.fileTab("note", path));
   reading("notes", true);
   if (path === page.path) return render();
   void closePage();
@@ -378,12 +378,12 @@ async function openSketch(path: string): Promise<void> {
 }
 
 /** Open a file of the two tabs, where it belongs. */
-export async function openFound(path: string, replace = false): Promise<void> {
+export async function openFound(path: string): Promise<void> {
   if (isPaperNote(path)) return openPaper(path);
   if (isDrawing(path)) return openSketch(path);
   const day = [...dailies()].find(([, p]) => p === path)?.[0];
   goTo(day ? "dailies" : "notes");
-  if (!day) return openPage(path, { replace });
+  if (!day) return openPage(path);
   reading("dailies", true);
   await daily.open(day);
 }
@@ -454,9 +454,7 @@ async function onClick(e: Event): Promise<void> {
     return renderList();
   }
   if (d.path) {
-    // From the list, a note takes the place of the one in this tab. With ⌘ or Ctrl it gets its own.
-    const { metaKey, ctrlKey } = e as MouseEvent;
-    return openFound(d.path, !!el.closest("aside") && tabs.activeTab()?.kind === "note" && !metaKey && !ctrlKey);
+    return openFound(d.path);
   }
   if (d.newDrawing !== undefined) {
     const { newDrawingPath } = await import("../drawing");

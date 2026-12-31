@@ -32,7 +32,6 @@ export const popupHooks = {
 const panel = new NotePanel(part(".note-panel"), {
   onCite: (key) => void openCited(key),
   onGo: (h) => void openPdf(h),
-  startInPreview: true,
 });
 
 export async function openNotePopup(a: Article): Promise<void> {

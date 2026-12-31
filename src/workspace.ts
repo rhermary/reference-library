@@ -171,7 +171,6 @@ const part = <T extends HTMLElement>(sel: string) => aside.querySelector<T>(sel)
 const note = new NotePanel(part(".note-panel"), {
   onCite: (key) => void openCited(key),
   onGo: (h) => void openPdf(h),
-  startInPreview: true,
   behind: true,
 });
 
