@@ -103,6 +103,11 @@ export function listText(card: ListCard): string {
   return toText(parse(card.text).title, lines);
 }
 
+/** The papers of a list made by hand. */
+export const listed = (card: ListCard): Article[] => picked(card.text).flatMap((e) => e.paper ?? []);
+
+export const listTitle = (card: ListCard): string => parse(card.text).title || "Papers";
+
 export function listHtml(card: ListCard): string {
   const filter = card.papers?.filter;
   const { papers, total } = filter ? matching(filter) : { papers: [], total: 0 };
@@ -111,7 +116,7 @@ export function listHtml(card: ListCard): string {
   const rows = entries
     .map(({ paper: a, line }) =>
       a
-        ? `<li class="paper" data-status="${a.read}" data-paper="${esc(a.citekey)}"><div class="title">${esc(a.title)}</div>
+        ? `<li class="paper status-card" data-status="${a.read}" data-paper="${esc(a.citekey)}"><div class="title">${esc(a.title)}</div>
              <div class="meta">${esc(shortVenue(a.venue))} ${a.year ?? ""} · ${esc(a.citekey)}</div></li>`
         : `<li class="muted">${esc(line.replace(/^\s*[-*+]\s+/, ""))}</li>`,
     )

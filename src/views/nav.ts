@@ -3,15 +3,18 @@
 // On a phone the main pages are also tabs at the bottom of the screen.
 
 import { $, app, commit, esc, lib, online } from "../app";
-import { listMaps, mapPath, sameFolder, type MapFile } from "../mapfiles";
+import { lastMapKey, listMaps, mapFile, mapPath, sameFolder, type ListedMap, type MapFile } from "../mapfiles";
 import { icon, type IconName } from "../icons";
 import { addTopic, allTopics, itemsOf, waiting } from "./inbox";
 import { filters, setProject } from "./sidebar";
 
 const HIDDEN_KEY = "reference-library:nav-hidden";
 const drawer = window.matchMedia("(max-width: 900px)");
+/** An open map needs the width, so the sidebar slides over it on more screens. */
+const mapDrawer = window.matchMedia("(max-width: 1400px)");
+const slides = () => drawer.matches || (app.openMapPath !== null && mapDrawer.matches);
 
-let maps: MapFile[] = [];
+let maps: ListedMap[] = [];
 /** The project whose "new map" field is open, "" for a map without project. */
 let addingTo: string | null = null;
 let addingProject = false;
@@ -23,6 +26,8 @@ export function initNav(): void {
   $("nav-backdrop").onclick = closeDrawer;
   $("nav").addEventListener("click", onClick);
   $("project-maps").addEventListener("click", onClick);
+  $("maps-tabs").addEventListener("click", onClick);
+  $("map-list-btn").addEventListener("click", onClick);
   $("nav").addEventListener("submit", (e) => {
     e.preventDefault();
     void onSubmit(e.target as HTMLFormElement);
@@ -34,7 +39,7 @@ export function initNav(): void {
 }
 
 function toggleNav() {
-  if (drawer.matches) document.body.classList.toggle("nav-open");
+  if (slides()) document.body.classList.toggle("nav-open");
   else {
     const hidden = document.body.classList.toggle("nav-hidden");
     localStorage.setItem(HIDDEN_KEY, hidden ? "1" : "0");
@@ -44,6 +49,9 @@ function toggleNav() {
 export function closeDrawer(): void {
   document.body.classList.remove("nav-open");
 }
+
+export const allMaps = (): ListedMap[] => maps;
+const mapsOf = (project: string) => maps.filter((m) => sameFolder(m.folder, project));
 
 export type Page = "today" | "library" | "inbox" | "reviews" | "calendar";
 
@@ -104,7 +112,7 @@ function onClick(e: Event) {
   } else if (newMap !== undefined) {
     addingTo = addingTo === newMap ? null : newMap;
     addingProject = false;
-    if (drawer.matches) document.body.classList.add("nav-open");
+    if (slides()) document.body.classList.add("nav-open");
     else document.body.classList.remove("nav-hidden");
     renderNav();
     $("nav").querySelector<HTMLInputElement>("form input")?.focus();
@@ -114,6 +122,10 @@ function onClick(e: Event) {
     renderNav();
     $("nav").querySelector<HTMLInputElement>("form input")?.focus();
   } else {
+    // A project opens on its map, the one it was left at. Its papers are one click further.
+    const mine = online() && el.dataset.list === undefined ? mapsOf(project!) : [];
+    const last = localStorage.getItem(lastMapKey(project!));
+    if (mine.length) return void openMap((mine.find((m) => m.path === last) ?? mine[0]).path);
     void app.closeMap();
     closeDrawer();
     app.showTopic(null);
@@ -153,7 +165,7 @@ async function onSubmit(form: HTMLFormElement) {
 async function openMap(path: string, create = false) {
   closeDrawer();
   const m = await import("../maps");
-  await m.openMap(path, create);
+  await m.openMap(path, { create });
 }
 
 const mapButton = (m: MapFile, label = m.name) =>
@@ -174,6 +186,7 @@ export function renderNav(): void {
   const page: Page | null = app.openMapPath !== null ? null : app.openToday ? "today" : app.openTopic === "" ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere && !filters.project ? "library" : null;
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
+  document.body.classList.toggle("on-map", app.openMapPath !== null);
   const toReview = canMap ? lib().reviews().filter((r) => r.status !== "submitted").length : 0;
   // Keep a name being typed when the sidebar is drawn again.
   const typing = $("nav-tree").querySelector<HTMLInputElement>("form input");
@@ -210,7 +223,7 @@ export function renderNav(): void {
           ${canMap ? `<button class="plus" data-new-map="${esc(p.name)}" title="New map in ${esc(p.name)}" aria-label="New map in ${esc(p.name)}">+</button>` : ""}
         </div>
         ${addingTo === p.name ? nameForm("map", "Map name") : ""}
-        <ul>${maps.filter((m) => sameFolder(m.folder, p.name)).map((m) => mapButton(m)).join("")}</ul>
+        <ul>${mapsOf(p.name).map((m) => mapButton(m)).join("")}</ul>
       </li>`,
         )
         .join("")}
@@ -234,7 +247,7 @@ export function renderNav(): void {
   $("tabs").innerHTML =
     tab('data-go="today"', page === "today", "today", "Today") +
     tab('data-go="library"', page === "library", "library", "Library") +
-    tab("data-projects", !elsewhere && !!filters.project, "project", "Projects") +
+    tab("data-projects", app.openMapPath !== null || (!elsewhere && !!filters.project), "project", "Projects") +
     tab(`data-go="${datesPage}"`, dates, "reviews", "Reviews");
 
   const input = $("nav-tree").querySelector<HTMLInputElement>("form input");
@@ -242,11 +255,23 @@ export function renderNav(): void {
   if (focused) input?.focus();
 
   // The heading over the list of papers.
-  const mine = maps.filter((m) => filters.project && sameFolder(m.folder, filters.project));
+  const mine = filters.project ? mapsOf(filters.project) : [];
   $("project-title").textContent = filters.project ?? "Library";
   $("project-maps").innerHTML =
     filters.project && canMap
       ? mine.map((m) => `<button class="small ghost map" data-map="${esc(m.path)}">${esc(m.name)}</button>`).join("") +
         `<button class="small ghost" data-new-map="${esc(filters.project)}">+ New map</button>`
       : "";
+
+  // Over an open map: the other maps of its project.
+  if (app.openMapPath === null) return;
+  const open = mapFile(app.openMapPath);
+  const of = projects.find((p) => sameFolder(open.folder, p.name));
+  const beside: MapFile[] = of ? mapsOf(of.name) : [];
+  // A new map isn't in the list yet.
+  if (!beside.some((m) => m.path === open.path)) beside.push(open);
+  $("maps-tabs").hidden = !of;
+  $("maps-tabs").innerHTML =
+    beside.map((m) => `<button class="small" data-map="${esc(m.path)}" ${m.path === open.path ? 'aria-current="page"' : ""}>${esc(m.name)}</button>`).join("") +
+    (of ? `<button class="small" data-new-map="${esc(of.name)}">+ Map</button>` : "");
 }

@@ -105,8 +105,6 @@ button.hit .meta { margin: 0; }
 ul.plan { padding-left: 1.1rem; font-size: .85rem; max-height: 50vh; overflow: auto; }
 ul.plan li { margin-bottom: .5rem; }
 @media (max-width: 600px) {
-  #maps .viewer-bar { flex-wrap: wrap; }
-  #maps-tools { order: 1; flex-basis: 100%; }
   .filters input { min-width: 0; }
   .bar h1 { min-width: 34px; }
   .bar button { padding: .5rem .7rem; white-space: nowrap; }
@@ -150,10 +148,18 @@ body.nav-hidden #nav { display: none; }
 @media (max-width: 900px) {
   body, body.nav-hidden { --nav: 0px; }
   #nav, body.nav-hidden #nav { display: flex; width: min(300px, 85vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
-  body.nav-open #nav { visibility: visible; transform: none; box-shadow: 0 0 24px rgba(0,0,0,.3); }
+  /* Visible at once, so that a field in it can take the focus. */
+  body.nav-open #nav { visibility: visible; transition: transform .2s; transform: none; box-shadow: 0 0 24px rgba(0,0,0,.3); }
   body.nav-open #nav-backdrop { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.35); }
   .bar h1 .icon { display: block; }
   #nav-tree li button:not(.plus) { padding: .55rem .5rem; }
+}
+/* An open map needs the width: the sidebar slides over it on tablets and laptops too. */
+@media (max-width: 1400px) {
+  body.on-map, body.on-map.nav-hidden { --nav: 0px; }
+  body.on-map #nav, body.on-map.nav-hidden #nav { display: flex; width: min(300px, 85vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
+  body.on-map.nav-open #nav { visibility: visible; transition: transform .2s; transform: none; box-shadow: 0 0 24px rgba(0,0,0,.3); }
+  body.on-map.nav-open #nav-backdrop { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.35); }
 }
 @media (prefers-reduced-motion: reduce) { #nav { transition: none !important; } }
 #project-title { margin: 0 0 .5rem; font-size: 1.3rem; }
@@ -320,10 +326,118 @@ a.cite:hover { text-decoration: underline; }
 
 /* Mind maps */
 #maps { position: fixed; inset: 0 0 0 var(--nav); z-index: 10; background: var(--page); display: flex; flex-direction: column; }
-#maps-title { flex: 1; font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#maps-tools { align-items: center; gap: .35rem; flex-wrap: wrap; }
-#maps-tools select { width: auto; margin: 0; padding: .3rem .4rem; }
+#maps .viewer-bar { gap: .7rem; }
+#maps-title { flex: 0 1 auto; min-width: 0; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maps-tabs { flex: 1 1 0; min-width: 0; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
+#maps-tabs button { flex: none; border-color: transparent; background: none; color: var(--text); }
+#maps-tabs button[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+#maps-tabs button[data-new-map] { color: var(--accent); }
+#map-state { margin-left: auto; white-space: nowrap; }
+.maps-main { flex: 1; min-height: 0; display: flex; }
+.map-middle { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#maps-tools { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; padding: .4rem .6rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+#maps-tools select { width: auto; max-width: 11rem; margin: 0; padding: .3rem .4rem; }
+#maps-tools #map-project { flex: 1 1 5.5rem; min-width: 0; margin-left: auto; }
+/* What can be done with the selected card or link. It floats, so the map doesn't move when it comes. */
+#map-selection { position: absolute; z-index: 5; bottom: calc(.8rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: .4rem; padding: .4rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+#map-selection button { white-space: nowrap; }
+#map-selection select { width: auto; margin: 0; padding: .3rem .4rem; }
+#map-papers-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 #maps-body { flex: 1; position: relative; min-height: 0; }
+
+/* A paper with its reading status on the whole card; "Not Read" (0) stays plain. */
+.status-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+.status-card:not([data-status="0"]) { border: 3px solid var(--edge, var(--line)); background: var(--card, var(--surface)); }
+.status-card:not([data-status="0"]) .meta { color: var(--card-muted); }
+.status-card[data-status="-1"] { --card: var(--card-to-read); --edge: var(--edge-to-read); }
+.status-card[data-status="1"] { --card: var(--card-read); --edge: var(--edge-read); }
+.status-card[data-status="2"] { --card: var(--card-diagonal); --edge: var(--edge-diagonal); }
+.status-card[data-status="3"] { --card: var(--card-off-topic); --edge: var(--edge-off-topic); }
+.status-card[data-status="4"] { --card: var(--card-rejected); --edge: var(--edge-rejected); }
+.status-card[data-status="5"] { --card: var(--card-reserve); --edge: var(--edge-reserve); }
+
+/* Left of a map: the papers of its project */
+#map-papers { flex: none; width: 250px; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--line); }
+#maps.papers-hidden #map-papers { display: none; }
+#map-papers > input { width: auto; margin: .7rem .7rem .3rem; padding: .4rem .6rem; }
+#map-papers-lists { flex: 1; min-height: 0; overflow: auto; padding: 0 .7rem; }
+#map-papers h3 { margin: .7rem 0 .2rem; }
+#map-papers h3 .n { color: var(--muted); font-weight: 400; }
+#map-papers p { margin: 0 0 .4rem; }
+#map-papers ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+#map-papers li { display: flex; align-items: center; gap: .3rem; height: 4.7rem; padding: 0 .5rem; margin-bottom: .45rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#map-papers li:has([data-add]) { cursor: grab; touch-action: pan-y; }
+#map-papers .paper { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 0; border: none; background: none; color: inherit; text-align: left; cursor: inherit; }
+#map-papers li:not(:has([data-add])) .paper { cursor: pointer; }
+#map-papers .paper > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#map-papers .paper > .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: .9rem; line-height: 1.25; }
+#map-papers .meta { margin: .1rem 0 0; font-size: .8rem; }
+#map-papers li > .ghost { flex: none; width: 2rem; height: 2rem; padding: 0; background: var(--surface); }
+#map-list-btn { flex: none; padding: .6rem .7rem; border-top: 1px solid var(--line); border-radius: 0; text-align: left; font-size: .85rem; }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 30; width: 230px; padding: .5rem .6rem; font-size: .88rem; font-weight: 600; opacity: .75; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.drag-ghost.over { opacity: 1; }
+
+/* Right of a map: a paper's note */
+#map-note { flex: none; width: clamp(320px, 30%, 460px); display: flex; flex-direction: column; min-height: 0; padding: .8rem .8rem 0; background: var(--surface); border-left: 1px solid var(--line); }
+#map-note header { display: flex; align-items: flex-start; gap: .5rem; }
+#map-note .heading { flex: 1; min-width: 0; }
+#map-note h2 { margin: 0; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }
+#map-note .heading p { margin: .25rem 0 .6rem; }
+#map-note > .row > * { flex: 1 1 0; min-width: 0; margin: 0; }
+#map-note select { width: auto; font-weight: 600; }
+#map-note .note-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: .7rem 0; }
+#map-note .note-path { visibility: hidden; }
+
+/* A map on a phone: outline, map or papers */
+#maps-modes, #map-outline { display: none; }
+@media (max-width: 700px) {
+  #maps .viewer-bar { flex-wrap: wrap; gap: .4rem .6rem; }
+  #maps-title { flex: 1 1 0; }
+  #maps-tabs { order: 1; flex: 1 0 100%; }
+  #maps-modes:not([hidden]) { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; padding: .6rem .8rem; }
+  #maps-modes button { min-height: 2.6rem; background: var(--surface); color: var(--text); border-color: var(--control); font-weight: 600; }
+  #maps-modes button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent); }
+  #maps #map-papers, .map-middle { display: none; }
+  #maps[data-mode="papers"] #map-papers { display: flex; width: 100%; border: none; background: none; }
+  #maps[data-mode="papers"] #map-papers[hidden] { display: none; }
+  #maps[data-mode="map"] .map-middle { display: flex; }
+  #maps[data-mode="outline"] #map-outline { display: block; flex: 1; overflow: auto; padding: 0 .8rem 1rem; }
+  #map-papers-btn, .drag-hint { display: none; }
+  #map-papers li > .ghost { width: 2.6rem; height: 2.6rem; }
+}
+@media (max-width: 600px) { #maps { bottom: calc(57px + max(0px, env(safe-area-inset-bottom) - 4px)); } }
+#map-outline > ul { list-style: none; margin: 0; padding: 0; }
+#map-outline h3 { margin: 1.4rem 0 .5rem; font-size: 1.05rem; }
+#map-outline > ul > li { padding-top: .6rem; }
+#map-outline > ul > li:has(> .outline-link) { padding-top: 0; }
+.outline-link { min-height: 1.6rem; margin: 0 0 0 1.4rem; padding: .3rem 0 .3rem .8rem; border-left: 2px solid var(--control); color: var(--muted); font-size: .88rem; }
+.outline-other { margin: 0; padding: .2rem 0 .3rem 1.4rem; color: var(--muted); font-size: .85rem; }
+.outline-card { display: block; width: 100%; padding: .7rem .9rem; text-align: left; font-size: .95rem; overflow-wrap: anywhere; }
+.outline-card:not(.status-card) { border: 2px solid var(--node, var(--line)); border-radius: 10px; background: var(--surface); }
+.outline-card > span { display: block; }
+.outline-card .meta { margin: .15rem 0 0; }
+.outline-card.markdown > :first-child { margin-top: 0; }
+.outline-card.markdown > :last-child { margin-bottom: 0; }
+.outline-card.list { padding: 0; }
+.outline-card .list-rows { max-height: 22rem; }
+.outline-card .list-rows .paper { padding: .35rem 0; }
+
+/* The reader: status and next paper in the bar, and the paper's place on the maps under its note */
+#viewer-reading { flex: none; }
+#viewer-status { width: auto; margin: 0; padding: .3rem .4rem; font-weight: 600; }
+#viewer-next { white-space: nowrap; }
+.on-maps { flex: none; max-height: 26%; overflow: auto; margin-top: .6rem; padding: .3rem .7rem .5rem; border: 1px solid var(--line); border-radius: 8px; font-size: .88rem; }
+.on-maps-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.on-maps h3 { margin: 0; font-size: .85rem; }
+.on-maps select { width: auto; min-width: 0; max-width: 10rem; margin: 0; padding: .2rem .4rem; }
+.on-maps p { margin: .2rem 0; }
+.on-maps ul { list-style: none; margin: .1rem 0 .4rem; padding: 0; }
+@media (max-width: 600px) {
+  #viewer-reading:not([hidden]) { order: 1; flex: 1 0 100%; }
+  #viewer-status { flex: 1; }
+  #viewer-next { flex: 1; }
+}
 #map-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; outline: none;
   background-color: var(--page); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; }
 #map-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -348,12 +462,12 @@ a.cite:hover { text-decoration: underline; }
 #map-world .markdown h1 { font-size: 1.35em; }
 #map-world .markdown h2 { font-size: 1.2em; }
 #map-world .node.file { cursor: pointer; }
-#map-world .paper { padding: .55rem .7rem; height: 100%; overflow: hidden; border-left: 6px solid var(--edge, var(--line)); border-radius: 8px; }
+#map-world .node.file:has(> .paper):not(.coloured) { border: none; background: none; }
+#map-world .paper { padding: .55rem .7rem; height: 100%; overflow: hidden; }
+/* A colour chosen for the card is its border; the status is then on the left edge. */
+#map-world .coloured > .paper { border-width: 0 0 0 6px; border-radius: 8px; }
 #map-world .paper .title { font-size: 14px; }
 #map-world .paper .meta { font-size: 12px; margin: .25rem 0 0; }
-#map-world .paper[data-status="-1"] { --edge: var(--edge-to-read); }
-#map-world .paper[data-status="1"] { --edge: var(--edge-read); }
-#map-world .paper[data-status="2"] { --edge: var(--edge-diagonal); }
 #map-world .node.list { display: flex; flex-direction: column; }
 .list-head { display: flex; gap: .6rem; align-items: baseline; padding: .6rem .7rem .3rem; font-weight: 600; font-size: 15px; }
 .list-head .name { flex: 1; overflow-wrap: anywhere; }
@@ -362,7 +476,7 @@ a.cite:hover { text-decoration: underline; }
 .list-rows { flex: 1; min-height: 0; overflow: hidden auto; list-style: none; margin: 0; padding: 0 .5rem .5rem; font-size: 13px; border-radius: 0 0 8px 8px; }
 .list-rows li { margin-top: .35rem; }
 .list-rows li.muted { padding: .3rem .2rem; }
-#map-world .list-rows .paper { height: auto; cursor: pointer; padding: .35rem .5rem; border-left-width: 4px; border-radius: 6px; background: var(--page); }
+#map-world .list-rows .paper { height: auto; cursor: pointer; padding: .35rem .5rem; border: none; border-left: 4px solid var(--edge, var(--line)); border-radius: 6px; background: var(--page); }
 #map-world .list-rows .paper .title { font-size: 13px; }
 #list-dialog input[type="radio"] { width: auto; margin: 0; }
 #list-dialog .hits { max-height: 15rem; overflow: auto; }
