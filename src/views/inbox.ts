@@ -10,6 +10,7 @@ import { normTitle, type Article } from "../db";
 import * as drive from "../drive";
 import { articleKey, findInLibrary, findOnline, readPageOne, type Match, type PageOne } from "../identify";
 import { queryFromFileName, type Candidate } from "../lookup";
+import { mainKind } from "../pdf";
 import { shortVenue } from "../venues";
 import * as scratch from "../scratch";
 import { openAdd } from "./add";
@@ -561,15 +562,20 @@ function bodyHtml(item: Item): string {
         button("remove", "Delete this copy", true),
         button("different", "Not this paper"),
       )}`;
-    const marks = lib().highlights(a.citekey, a.title).length;
+    const marks = lib().paperHighlights(a.citekey, a.title).length;
+    // The official PDF opens first. When that says nothing, the user chooses.
+    const official = [mainKind(a), item.page!.source.kind].map((k) => k === "official");
+    const choices =
+      official[0] !== official[1]
+        ? [button(official[0] ? "both" : "replace", "Keep both, open the official one", true)]
+        : [button("both", "Keep both, open the current one", true), button("replace", "Keep both, open the new one")];
     return `${problem}<p class="verdict ask">Already in your library, with another PDF${
       a.pdf_source && a.pdf_source !== "tocheck" && a.pdf_source !== "unknown" ? ` (${esc(a.pdf_source)})` : ""
     }:</p>${known}${others}
       <p class="muted">The new file ${item.page!.source.detail && item.page!.source.kind !== "unknown" ? `looks like: ${esc(item.page!.source.detail)}` : "has no mark saying where it is from"}.${
-        marks ? ` Your ${marks} highlight${marks === 1 ? " was" : "s were"} made on the current PDF and may be misplaced on another version.` : ""
+        marks ? ` If the new one opens first, your ${marks} highlight${marks === 1 ? " is" : "s are"} copied to the same passage${marks === 1 ? "" : "s"} there.` : ""
       }</p>${row(
-        button("both", "Keep both, open the current one", true),
-        button("replace", "Keep both, open the new one"),
+        ...choices,
         button("remove", "Delete the new one"),
         button("different", "Not this paper"),
       )}`;

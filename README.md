@@ -57,8 +57,8 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 
 - **New paper:** it is added, and the PDF moves to `PDFs/<VENUE>-<YEAR>/<citekey>.pdf`.
 - **Already in the library, without a PDF:** the PDF is attached to it.
-- **Already there, with another PDF:** keep both (you choose which one opens; the other stays next to it as
-  `<citekey>.<source>.pdf`) or delete the new one. An exact copy is pointed out.
+- **Already there, with another PDF:** keep both (the official one opens, or the one you choose when neither is known to be official;
+  the other stays next to it as `<citekey>.<source>.pdf`) or delete the new one. An exact copy is pointed out.
 - **Not sure:** you pick the paper from the suggestions, your library, or an online search.
 
 ### Topics
@@ -67,6 +67,18 @@ The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and m
 under **Topics to explore**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there.
 On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
+
+## Preprint and official PDF of the same paper
+
+A paper can keep several PDFs. It opens with the official one, and the menu next to the title switches to the others.
+If the app doesn't know which one is official, open it and press **This is the official one**.
+There is one note for the paper, whichever PDF you read.
+
+Highlights made on another version, in the app or in Adobe, are copied to the same passage of the PDF that opens first, with their
+colour and comment, when you open the paper. The passage is found by its words and those around it, so line breaks and small edits don't matter.
+The ones that aren't there any more are listed under **Not found in the official version**: open them in their own PDF,
+or press **Place by hand** and select the passage. **Move** corrects a copy that is in the wrong place.
+Drawings and typed comments have no passage to look for: they stay on their version, with a link to it. The other PDFs are never changed.
 
 ## Papers to review
 

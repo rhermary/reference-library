@@ -2,51 +2,139 @@
 //
 // - Select text in the PDF, pick a colour: a highlight is saved in the database.
 // - Highlights already in the PDF (made in Adobe, Preview…) are shown too.
+// - A paper can have several PDFs. The official one opens first, and gets a copy of the
+//   highlights made on the others (carry.ts).
 // - The note and the list of highlights are in notepanel.ts.
 
-import { $, commit, esc, today } from "./app";
+import { $, app, commit, esc, lib } from "./app";
+import { carryOver, copyId, readVersion, saveCopies, type Loaded, type VersionText } from "./carry";
 import type { Article, Highlight } from "./db";
 import { COLORS, NotePanel, type Shown } from "./notepanel";
 import { openCited, popupHooks } from "./notepopup";
+import { mergeRects } from "./passages";
+import { listVersions, mainVersion, type Version } from "./pdf";
+import { withPdf } from "./pdfsource";
+import { makeOfficial } from "./scratch";
 import * as viewer from "./viewer";
 
 let paper: Article | null = null;
 
 const panel = new NotePanel($("reader-panel"), {
   onCite: (key) => void openCited(key),
-  onGo: (h) => viewer.goTo(h.page, h.rects[0]?.y ?? 0),
+  onGo: (h) => void go(h),
+  onPlace: (h) => void startPlacing(h),
   onHighlights: () => repaint(),
 });
 
 // The pop-up may show the same note: save ours first, and pick up its changes after.
 popupHooks.before = () => panel.flush();
-popupHooks.after = () => void panel.reload().then(repaint);
+popupHooks.after = () => void panel.reload().then(() => (paper ? sync() : undefined));
 
 // ---------- Opening and closing ----------
+
+/** The PDFs of the paper, the one that opens first at the start, and the one on screen. */
+let versions: Version[] = [];
+let shown: Version | null = null;
+/** What was read from them, by path. */
+const read = new Map<string, VersionText>();
+/** The path of the PDF each highlight made in the app is on. */
+let place = new Map<string, string>();
+/** Goes up when a paper is opened or closed: work for the previous one then stops. */
+let session = 0;
 
 /** Open a paper, optionally at a highlight. `bytes` lets tests pass a PDF directly instead of loading it from OneDrive. */
 export async function openPaper(a: Article, { at, bytes }: { at?: Shown; bytes?: Uint8Array } = {}): Promise<void> {
   if (paper) viewer.closeViewer();
   paper = a;
+  const mine = ++session;
+  versions = a.pdf_path || bytes ? [mainVersion(a)] : [];
   document.body.classList.toggle("panel-open", window.innerWidth > 900 || !a.pdf_path);
   void panel.open(a);
   if (bytes) {
+    shown = versions[0];
     viewer.showViewer(a.title);
     await viewer.showPdf(bytes);
-  } else if (a.pdf_path) {
-    await viewer.openViewer(a.pdf_path, a.title);
-  } else {
+    return sync();
+  }
+  if (!a.pdf_path) {
     viewer.showViewer(a.title);
     $("viewer-pages").innerHTML = `<p class="muted center">No PDF for this paper yet. You can still take notes.</p>`;
     return;
   }
-  if (at && paper === a) viewer.goTo(at.page, at.rects[0]?.y ?? 0);
-  await importPdfHighlights();
+  // A paper to review has one PDF. Without the list, the main one can still be read.
+  const listing = a.note_path ? Promise.resolve(versions) : listVersions(a).catch(() => versions);
+  if (versions[0].kind !== "official" || at?.elsewhere) {
+    viewer.showViewer(a.title);
+    $("viewer-pages").innerHTML = `<p class="muted center">Loading the PDF…</p>`;
+    versions = await listing;
+    if (mine !== session) return;
+  }
+  if (!(await show(versions.find((v) => v.label === at?.elsewhere) ?? versions[0]))) return;
+  if (at) viewer.goTo(at.page, at.rects[0]?.y ?? 0);
+  const list = await listing;
+  if (mine !== session) return;
+  versions = list;
+  showVersions();
+  await sync();
+  // It was on another version and has just been copied.
+  const copy = at && !at.elsewhere && mine === session && panel.highlights.find((h) => h.id !== at.id && h.id === copyId(at.id));
+  if (copy) viewer.goTo(copy.page, copy.rects[0]?.y ?? 0);
+}
+
+/** Put one of the paper's PDFs on screen. False if the user moved on before it was ready. */
+async function show(v: Version): Promise<boolean> {
+  shown = v;
+  hideToolbar();
+  showVersions();
+  return viewer.openViewer(v.path, paper!.title);
+}
+
+function showVersions() {
+  const select = $<HTMLSelectElement>("viewer-version");
+  select.hidden = versions.length < 2;
+  select.innerHTML = versions.map((v, i) => `<option value="${i}">${esc(v.label.startsWith("arXiv") ? v.label : v.label[0].toUpperCase() + v.label.slice(1))}</option>`).join("");
+  select.value = String(versions.findIndex((v) => v.path === shown?.path));
+  $("viewer-official").hidden = !shown?.file || versions[0].kind === "official";
+}
+
+$<HTMLSelectElement>("viewer-version").onchange = (e) => void show(versions[Number((e.target as HTMLSelectElement).value)]);
+
+$("viewer-official").onclick = async () => {
+  const a = paper;
+  const file = shown?.file;
+  if (!a || !file) return;
+  $("viewer-official").hidden = true;
+  try {
+    await syncing;
+    await makeOfficial(a, file);
+  } catch (err) {
+    alert(`The PDFs were not changed: ${(err as Error).message}`);
+    if (paper === a) showVersions();
+    return;
+  }
+  app.refresh();
+  if (paper === a) await openPaper(lib().get(a.citekey, a.title)!);
+};
+
+/** Go to a highlight, in the version of the PDF it is in. */
+async function go(h: Shown): Promise<void> {
+  const v = h.elsewhere ? versions.find((x) => x.label === h.elsewhere) : versions[0];
+  if (!v) return;
+  if (v.path !== shown?.path && !(await show(v))) return;
+  if (window.innerWidth <= 900) document.body.classList.remove("panel-open");
+  viewer.goTo(h.page, h.rects[0]?.y ?? 0);
 }
 
 viewer.hooks.closed = () => {
   void panel.close();
   paper = null;
+  session++;
+  versions = [];
+  shown = null;
+  read.clear();
+  place = new Map();
+  stopPlacing();
+  showVersions();
   hideToolbar();
   document.body.classList.remove("panel-open");
 };
@@ -58,14 +146,59 @@ $("viewer-note").onclick = () => {
   if (window.innerWidth > 900) viewer.refit();
 };
 
+// ---------- Reading the highlights of every version ----------
+
+let syncing: Promise<void> = Promise.resolve();
+
+/** Read the paper's PDFs, copy the highlights of the others to the first one, and list them all. One at a time. */
+function sync(): Promise<void> {
+  const mine = session;
+  syncing = syncing.then(() => (mine === session ? readAll(mine) : undefined)).catch((err) => console.error("Reading the highlights failed", err));
+  return syncing;
+}
+
+async function readAll(mine: number): Promise<void> {
+  const a = paper!;
+  const list = [...versions];
+  const several = list.length > 1;
+  const needText = (fingerprint: string) => several || lib().highlights(a.citekey, a.title).some((h) => h.pdf && h.pdf !== fingerprint);
+  const loaded: Loaded[] = [];
+  for (const v of list) {
+    let r = read.get(v.path) ?? null;
+    const doc = v.path === shown?.path ? viewer.currentDoc() : null;
+    // The PDF on screen may be closed while it is being read: then it is opened again.
+    if (!r && doc) r = await readVersion(doc, a, needText).catch(() => null);
+    if (mine !== session) return;
+    if (!r && several) r = await viewer.loadBytes(v.path).then(({ bytes }) => withPdf(bytes, (d) => readVersion(d, a, needText))).catch(() => null);
+    if (mine !== session) return;
+    // Its text is needed once there is another version.
+    if (r && (r.text || !several)) read.set(v.path, r);
+    loaded.push({ label: v.label, path: v.path, read: r });
+  }
+  // Without the first one there is nothing to compare with.
+  if (!loaded[0]?.read) return;
+  panel.saveComments();
+  const result = await carryOver(a, loaded);
+  if (mine !== session) return;
+  place = result.place;
+  panel.official = list[0].kind === "official";
+  const drawings = loaded.slice(1).flatMap((v) => (v.read?.drawings.count ? [{ ...v.read.drawings, elsewhere: v.label }] : []));
+  panel.setHighlights(result.own, result.inFiles, drawings, result.copied > 0);
+  repaint();
+}
+
 // ---------- Highlights on the pages ----------
 
 function paintPage(div: HTMLElement, n: number) {
   const marks = div.querySelector<HTMLElement>(".marks");
   if (!marks) return;
+  if (!paper || !shown) return;
   // Highlights stored in the PDF file are already drawn by pdf.js on the canvas.
-  marks.innerHTML = panel.highlights
-    .filter((h) => h.page === n)
+  const fingerprint = viewer.currentDoc()?.fingerprints[0];
+  const isHere = (h: Highlight) => (place.has(h.id) ? place.get(h.id) === shown!.path : !h.pdf || h.pdf === fingerprint);
+  marks.innerHTML = lib()
+    .highlights(paper.citekey, paper.title)
+    .filter((h) => h.page === n && isHere(h))
     .flatMap((h) =>
       h.rects.map(
         (r) =>
@@ -86,9 +219,10 @@ function repaint() {
 const toolbar = document.createElement("div");
 toolbar.id = "hl-toolbar";
 toolbar.hidden = true;
-toolbar.innerHTML = Object.entries(COLORS)
+const colourButtons = Object.entries(COLORS)
   .map(([name, c]) => `<button data-color="${name}" title="Highlight ${name}" style="background:${c}"></button>`)
   .join("");
+toolbar.innerHTML = colourButtons;
 document.body.appendChild(toolbar);
 
 function hideToolbar() {
@@ -127,7 +261,8 @@ toolbar.addEventListener("pointerdown", (e) => e.preventDefault());
 toolbar.addEventListener("click", async (e) => {
   const color = (e.target as HTMLElement).dataset.color;
   const range = selectionInPdf();
-  if (!color || !range || !paper) return;
+  const placeHere = placing && (e.target as HTMLElement).dataset.here !== undefined ? placing : null;
+  if (!(color || placeHere) || !range || !paper || !shown) return;
 
   // One highlight per page the selection covers.
   const byPage = new Map<number, { rects: Highlight["rects"]; el: HTMLElement }>();
@@ -144,6 +279,22 @@ toolbar.addEventListener("click", async (e) => {
     byPage.set(n, entry);
   }
   const text = range.toString().replace(/\s+/g, " ").trim();
+  const pdf = viewer.currentDoc()?.fingerprints[0];
+  const done = () => {
+    window.getSelection()?.removeAllRanges();
+    hideToolbar();
+  };
+  if (placeHere) {
+    const parts = [...byPage].map(([page, { rects }]) => ({ page, rects: mergeRects(rects), text: byPage.size === 1 ? text : `${text} (part)` }));
+    if (!parts.length || !pdf) return;
+    stopPlacing();
+    done();
+    panel.saveComments();
+    // As it is now: its comment may have been edited since.
+    const now = lib().highlights(paper.citekey, paper.title).find((h) => h.id === placeHere.id);
+    await saveCopies({ ...placeHere, ...now }, parts, pdf);
+    return sync();
+  }
   const added: Highlight[] = [];
   for (const [page, { rects }] of byPage) {
     const h: Highlight = {
@@ -153,83 +304,44 @@ toolbar.addEventListener("click", async (e) => {
       page,
       rects: mergeRects(rects),
       text: byPage.size === 1 ? text : `${text} (part)`,
-      color,
+      color: color!,
       comment: "",
       created: new Date().toISOString(),
+      pdf,
     };
+    place.set(h.id, shown.path);
     await commit({ kind: "highlight", highlight: h });
     added.push(h);
   }
+  done();
   panel.add(added);
-  window.getSelection()?.removeAllRanges();
-  hideToolbar();
   repaint();
+  // Made on another version: copy it to the first one.
+  if (shown && shown.path !== versions[0]?.path) await sync();
 });
 
-/** Merge the many small rects of a line into one per line. */
-function mergeRects(rects: Highlight["rects"]): Highlight["rects"] {
-  const lines: Highlight["rects"] = [];
-  for (const r of [...rects].sort((a, b) => a.y - b.y || a.x - b.x)) {
-    const last = lines[lines.length - 1];
-    if (last && Math.abs(last.y - r.y) < r.h * 0.5 && r.x <= last.x + last.w + 0.01) {
-      const right = Math.max(last.x + last.w, r.x + r.w);
-      last.y = Math.min(last.y, r.y);
-      last.h = Math.max(last.h, r.h);
-      last.w = right - last.x;
-    } else lines.push({ ...r });
-  }
-  return lines;
+// ---------- Placing a highlight by hand ----------
+
+/** The highlight whose passage the user is about to select. */
+let placing: Shown | null = null;
+
+async function startPlacing(h: Shown): Promise<void> {
+  placing = h;
+  const bar = $("viewer-placing");
+  bar.querySelector("span")!.textContent = `Select the passage in the PDF for “${h.text.length > 90 ? `${h.text.slice(0, 90)}…` : h.text}”`;
+  bar.hidden = false;
+  toolbar.innerHTML = `<button data-here>Place here</button>`;
+  if (window.innerWidth <= 900) document.body.classList.remove("panel-open");
+  if (versions[0].path !== shown?.path) await show(versions[0]);
 }
 
-// ---------- Highlights already in the PDF (Adobe, Preview…) ----------
-
-async function importPdfHighlights() {
-  const doc = viewer.currentDoc();
-  const a = paper;
-  if (!doc || !a) return;
-  const found: Shown[] = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    const page = await doc.getPage(n);
-    const annots = (await page.getAnnotations()).filter((x: any) => x.subtype === "Highlight" && x.quadPoints);
-    if (!annots.length) continue;
-    const vp = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    for (const annot of annots as any[]) {
-      const q: number[] = Array.from(annot.quadPoints);
-      const rects: Highlight["rects"] = [];
-      const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
-      for (let i = 0; i + 7 < q.length; i += 8) {
-        const xs = [q[i], q[i + 2], q[i + 4], q[i + 6]];
-        const ys = [q[i + 1], q[i + 3], q[i + 5], q[i + 7]];
-        const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-        boxes.push(box);
-        const [vx0, vy0] = vp.convertToViewportPoint(box.x0, box.y1);
-        const [vx1, vy1] = vp.convertToViewportPoint(box.x1, box.y0);
-        rects.push({ x: vx0 / vp.width, y: vy0 / vp.height, w: (vx1 - vx0) / vp.width, h: (vy1 - vy0) / vp.height });
-      }
-      // The highlighted words: text items whose middle falls inside a quad.
-      const words = content.items
-        .filter((it: any) => {
-          if (!("str" in it) || !it.str.trim()) return false;
-          const x = it.transform[4] + it.width / 2;
-          const y = it.transform[5] + it.height / 2;
-          return boxes.some((b) => x >= b.x0 - 1 && x <= b.x1 + 1 && y >= b.y0 - 1 && y <= b.y1 + 1);
-        })
-        .map((it: any) => it.str);
-      const c = annot.color ? Array.from(annot.color as Uint8ClampedArray) : [255, 224, 102];
-      found.push({
-        id: `pdf-${n}-${annot.id}`,
-        citekey: a.citekey,
-        title: a.title,
-        page: n,
-        rects,
-        text: words.join(" ").replace(/\s+/g, " ").trim() || "(highlight)",
-        color: `rgb(${c.join(",")})`,
-        comment: annot.contentsObj?.str ?? "",
-        created: today(),
-        fromPdf: true,
-      });
-    }
-  }
-  if (paper === a) panel.setPdfHighlights(found);
+function stopPlacing() {
+  placing = null;
+  $("viewer-placing").hidden = true;
+  toolbar.innerHTML = colourButtons;
 }
+
+$("viewer-placing").querySelector("button")!.onclick = () => {
+  stopPlacing();
+  hideToolbar();
+};

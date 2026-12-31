@@ -155,9 +155,12 @@
       <div class="viewer-bar">
         <button id="viewer-close" class="ghost small">✕ Close</button>
         <span id="viewer-title"></span>
+        <select id="viewer-version" class="small" aria-label="Version of the PDF" hidden></select>
+        <button id="viewer-official" class="ghost small" hidden>This is the official one</button>
         <a id="viewer-external" target="_blank" rel="noopener">Open in OneDrive</a>
         <button id="viewer-note" class="small">Note</button>
       </div>
+      <div id="viewer-placing" role="status" hidden><span></span><button class="ghost small">Cancel</button></div>
       <div class="viewer-body">
         <div id="viewer-pages"></div>
         <aside id="reader-panel"></aside>

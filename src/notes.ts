@@ -3,7 +3,8 @@
 // "## Annotations" section at the end that is rewritten from the highlights).
 
 import { del, get, set } from "./cache";
-import type { Article, Highlight } from "./db";
+import type { Shown } from "./carry";
+import type { Article } from "./db";
 import * as drive from "./drive";
 import { shortVenue } from "./venues";
 
@@ -156,13 +157,13 @@ export function body(text: string): string {
 }
 
 /** Rewrite the "## Annotations" section from the highlights (Obsidian ==highlight== syntax), keeping `rest` after them. */
-export function withAnnotations(text: string, highlights: Highlight[], rest = ""): string {
+export function withAnnotations(text: string, highlights: Shown[], rest = ""): string {
   const head = body(text).replace(/\s+$/, "");
   if (!highlights.length && !rest) return head + "\n";
   const lines = highlights.map((h) => {
     const quote = h.text.replace(/\s+/g, " ").trim();
     const comment = h.comment.trim() ? `\n    ${h.comment.trim().replace(/\n/g, "\n    ")}` : "";
-    return `- ==${quote}== (p. ${h.page})${comment}`;
+    return `- ==${quote}== (p. ${h.page}${h.elsewhere ? `, ${h.elsewhere}` : ""})${comment}`;
   });
   if (rest) lines.push(lines.length ? `\n${rest}` : rest);
   return `${head}\n\n${ANNOTATIONS}\n\n${lines.join("\n")}\n`;
@@ -172,6 +173,8 @@ export interface NoteAnnotation {
   text: string;
   page: number;
   comment: string;
+  /** The version of the PDF it is in, when that isn't the main one. */
+  elsewhere?: string;
 }
 
 /**
@@ -184,8 +187,8 @@ export function parseAnnotations(text: string): { items: NoteAnnotation[]; rest:
   const rest: string[] = [];
   let current: NoteAnnotation | null = null;
   for (const line of i < 0 ? [] : text.slice(i).split("\n").slice(1)) {
-    const m = /^- ==(.*)== \(p\. (\d+)\)$/.exec(line);
-    if (m) items.push((current = { text: m[1], page: Number(m[2]), comment: "" }));
+    const m = /^- ==(.*)== \(p\. (\d+)(?:, ([^)]+))?\)$/.exec(line);
+    if (m) items.push((current = { text: m[1], page: Number(m[2]), comment: "", elsewhere: m[3] }));
     else if (current && line.startsWith("    ")) current.comment += (current.comment ? "\n" : "") + line.slice(4);
     else {
       if (line.trim()) current = null;

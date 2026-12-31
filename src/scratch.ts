@@ -9,7 +9,7 @@
 import { commit, lib, pdfRoot, today } from "./app";
 import { splitList, type Article } from "./db";
 import * as drive from "./drive";
-import { pdfPathFor, sourceToCheck } from "./pdf";
+import { moveExtras, pdfPathFor, sourceToCheck } from "./pdf";
 import { classifyPdf, type PdfSource } from "./pdfsource";
 
 export type ScratchFile = Awaited<ReturnType<typeof drive.listFolder>>[number];
@@ -112,7 +112,7 @@ const record = (a: Article, path: string, source: PdfSource) =>
   commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today(), ...sourceToCheck(source) });
 
 /** Make a waiting PDF the paper's PDF. Fails with (409) when there is one already. */
-export async function fileAs(file: ScratchFile, a: Article, source: PdfSource): Promise<void> {
+export async function fileAs(file: Pick<ScratchFile, "id">, a: Article, source: PdfSource): Promise<void> {
   const path = pdfPathFor(a);
   await drive.moveItem(file.id, ...split(path));
   await record(a, path, source);
@@ -136,6 +136,13 @@ export async function keepBoth(file: ScratchFile, a: Article, current: { path: s
   if (a.pdf_path !== current.path) await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path: current.path, date: today() });
 }
 
+/** The user says that an extra copy is the official PDF: it becomes the paper's PDF, and the previous one an extra copy. */
+export async function makeOfficial(a: Article, file: ScratchFile): Promise<void> {
+  const current = { ...(await drive.getItem(a.pdf_path!)), path: a.pdf_path! };
+  await replaceCurrent(file, a, current, { kind: "official", detail: "" });
+  await commit({ kind: "pdfsource", citekey: a.citekey, title: a.title, source: "official", detail: "confirmed by hand" });
+}
+
 /** Make this the paper's PDF, and keep the previous one next to it as an extra copy. */
 export async function replaceCurrent(
   file: ScratchFile,
@@ -146,11 +153,14 @@ export async function replaceCurrent(
   const [folder, name] = split(current.path);
   let kind = a.pdf_source ?? "tocheck";
   if (kind === "tocheck") kind = (await classifyPdf(await drive.downloadById(current.id))).kind;
-  const moved = await moveAsExtra(current.id, a, folder, kind);
+  // Next to the new one, which goes to the folder of the paper's venue.
+  const target = split(pdfPathFor(a))[0];
+  const moved = await moveAsExtra(current.id, a, target, kind);
   try {
     await fileAs(file, a, source);
   } catch (err) {
     await drive.moveItem(moved.id, folder, name);
     throw err;
   }
+  await moveExtras(a.citekey, folder, target);
 }
