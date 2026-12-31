@@ -1,5 +1,6 @@
 // The page the app opens on: the paper being read, what to read next, what is due, and the note of the day.
 
+import { isMarkup } from "../annotations";
 import { $, app, commit, esc, lib, online } from "../app";
 import { get } from "../cache";
 import { citeLabel } from "../cite";
@@ -116,7 +117,7 @@ function renderReading(): void {
     $("today-reading").innerHTML = `<h3>Continue reading</h3><p class="muted">Open a PDF, and the page you stop at will be here.</p>`;
     return;
   }
-  const marks = lib().paperHighlights(c.citekey, c.title).length;
+  const marks = lib().paperHighlights(c.citekey, c.title).filter(isMarkup).length;
   $("today-reading").innerHTML = `
     <img alt="" hidden />
     <div class="reading">

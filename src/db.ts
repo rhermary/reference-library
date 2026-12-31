@@ -103,6 +103,10 @@ export interface Highlight {
   created: string;
   /** The PDF it was made on: the fingerprint pdf.js gives it. Not known for older highlights. */
   pdf?: string | null;
+  /** What it is when it isn't a highlight (annotations.ts). */
+  type?: "note" | "ink" | "underline" | "strikeout" | null;
+  /** The strokes of handwriting, in JSON. */
+  data?: string | null;
 }
 
 export interface NewArticle {
@@ -253,7 +257,7 @@ export class Library {
         id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS highlights(
         id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, rects TEXT,
-        text TEXT, color TEXT, comment TEXT, created TEXT, pdf TEXT);
+        text TEXT, color TEXT, comment TEXT, created TEXT, pdf TEXT, type TEXT, data TEXT);
       CREATE TABLE IF NOT EXISTS highlights_deleted(id TEXT PRIMARY KEY);
       CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title);
       CREATE TABLE IF NOT EXISTS article_projects(
@@ -282,7 +286,8 @@ export class Library {
       this.renames.set(JSON.stringify([r.old, r.title]), r.new);
     }
     // Columns added after the table was first created.
-    if (!this.rows<{ name: string }>("PRAGMA table_info(highlights)").some((c) => c.name === "pdf")) this.db.run("ALTER TABLE highlights ADD COLUMN pdf TEXT");
+    const has = new Set(this.rows<{ name: string }>("PRAGMA table_info(highlights)").map((c) => c.name));
+    for (const col of ["pdf", "type", "data"]) if (!has.has(col)) this.db.run(`ALTER TABLE highlights ADD COLUMN ${col} TEXT`);
     const cols = new Set(this.rows<{ name: string }>("PRAGMA table_info(pdf_files)").map((c) => c.name));
     for (const col of ["source", "source_detail"]) {
       if (!cols.has(col)) this.db.run(`ALTER TABLE pdf_files ADD COLUMN ${col} TEXT`);
@@ -554,6 +559,11 @@ export class Library {
     return this.value("SELECT 1 FROM highlights_deleted WHERE id = ?", [id]) !== undefined;
   }
 
+  /** The deleted ones whose id starts like this. */
+  deletedUnder(start: string): string[] {
+    return this.rows<{ id: string }>("SELECT id FROM highlights_deleted WHERE substr(id, 1, ?) = ?", [start.length, start]).map((r) => r.id);
+  }
+
   position(citekey: string, title: string): Position | undefined {
     return this.rows<Position>("SELECT page, pages, opened FROM reading WHERE citekey = ? AND title = ?", [citekey, title])[0];
   }
@@ -770,9 +780,9 @@ export class Library {
       case "highlight": {
         const h = change.highlight;
         this.db.run(
-          `INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created, pdf)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [h.id, h.citekey, h.title, h.page, JSON.stringify(h.rects), h.text, h.color, h.comment, h.created, h.pdf ?? null],
+          `INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created, pdf, type, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [h.id, h.citekey, h.title, h.page, JSON.stringify(h.rects), h.text, h.color, h.comment, h.created, h.pdf ?? null, h.type ?? null, h.data ?? null],
         );
         this.db.run("DELETE FROM highlights_deleted WHERE id = ?", [h.id]);
         break;

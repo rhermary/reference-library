@@ -3,6 +3,7 @@
 // belongs to when that is already in the library. Nothing is added without a click.
 // The panel shows the PDFs directly in _Scratch, or those of one topic (views/topics.ts).
 
+import { isMarkup } from "../annotations";
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { get, set } from "../cache";
 import { makeCitekey, uniqueCitekey } from "../citekey";
@@ -642,7 +643,7 @@ function bodyHtml(item: Item): string {
         button("remove", "Delete this copy", true),
         button("different", "Not this paper"),
       )}`;
-    const marks = lib().paperHighlights(a.citekey, a.title).length;
+    const marks = lib().paperHighlights(a.citekey, a.title).filter(isMarkup).length;
     // The official PDF opens first. When that says nothing, the user chooses.
     const official = [mainKind(a), item.page!.source.kind].map((k) => k === "official");
     const choices =

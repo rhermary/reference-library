@@ -294,6 +294,8 @@ async function drawPage(div: HTMLElement, n: number) {
   await page.render({
     canvas,
     viewport,
+    // Without the annotations that hideAnnotations() took off.
+    annotationMode: pdfjs.AnnotationMode.ENABLE_STORAGE,
     transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
   }).promise;
   // Zoomed again meanwhile: a newer drawing is on its way.
@@ -311,6 +313,23 @@ async function drawPage(div: HTMLElement, n: number) {
     await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport }).render();
   }
   if (div.isConnected) hooks.pageDrawn(div, n);
+}
+
+/** The annotations of the file that are not shown on each PDF. */
+const hidden = new WeakMap<pdfjs.PDFDocumentProxy, Map<string, number>>();
+
+/** Leave annotations stored in the file out of the pages: their ids, with the page they are on. */
+export function hideAnnotations(ids: Map<string, number>): void {
+  if (!doc) return;
+  const before = hidden.get(doc) ?? new Map<string, number>();
+  const pages = new Set<number>();
+  for (const [id, page] of [...before, ...ids]) {
+    if (before.has(id) === ids.has(id)) continue;
+    doc.annotationStorage.setValue(id, { noView: ids.has(id) });
+    pages.add(page);
+  }
+  hidden.set(doc, new Map(ids));
+  for (const n of pages) redrawPage($("viewer-pages").querySelector<HTMLElement>(`.page[data-page="${n}"]`));
 }
 
 /** Scroll to a page, optionally to a vertical position on it (0–1). */
@@ -362,12 +381,15 @@ function zoomAt(factor: number, x: number, y: number) {
 }
 
 function redraw() {
-  for (const div of $("viewer-pages").querySelectorAll<HTMLElement>(".page")) {
-    delete div.dataset.drawn;
-    // Observing again reports every page, so the ones in view are drawn.
-    observer?.unobserve(div);
-    observer?.observe(div);
-  }
+  for (const div of $("viewer-pages").querySelectorAll<HTMLElement>(".page")) redrawPage(div);
+}
+
+function redrawPage(div: HTMLElement | null) {
+  if (!div) return;
+  delete div.dataset.drawn;
+  // Observing again reports the page, so it is drawn if it is in view.
+  observer?.unobserve(div);
+  observer?.observe(div);
 }
 
 /** Re-fit the pages, e.g. when the side panel opens or closes. */

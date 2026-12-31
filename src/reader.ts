@@ -8,13 +8,15 @@
 
 import { $, app, commit, esc, lib, online } from "./app";
 import { set } from "./cache";
-import { carryOver, copyId, readVersion, saveCopies, type Loaded, type VersionText } from "./carry";
+import { carryOver, copyId, readVersion, untouched, saveCopies, type Loaded, type VersionText } from "./carry";
+import { isMarkup, isNote } from "./annotations";
 import { READ, SEP, TO_READ, type Article, type Highlight } from "./db";
 import { mapFile, sameFolder } from "./mapfiles";
 import { placesOf } from "./mapindex";
 import { COLORS, NotePanel, type Shown } from "./notepanel";
 import { openCited, popupHooks } from "./notepopup";
 import { mergeRects } from "./passages";
+import { initWriting, paint as paintWriting, save as saveWriting, stop as stopWriting } from "./pagewrite";
 import { listVersions, mainVersion, type Version } from "./pdf";
 import { withPdf } from "./pdfsource";
 import { makeOfficial } from "./scratch";
@@ -68,6 +70,7 @@ const kept = new Map<string, Kept>();
 
 /** Nothing is read any more. */
 function reset(): void {
+  stopWriting();
   void panel.close();
   paper = null;
   session++;
@@ -195,6 +198,7 @@ export async function openPaper(a: Article, { at, bytes, replace, again }: OpenO
 
 /** Put one of the paper's PDFs on screen. False if the user moved on before it was ready. */
 async function show(v: Version): Promise<boolean> {
+  stopWriting();
   remember();
   shown = v;
   hideToolbar();
@@ -239,6 +243,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   savePlace();
   remember();
+  saveWriting();
   void app.store?.save();
 });
 
@@ -425,26 +430,39 @@ async function readAll(mine: number): Promise<void> {
 
 // ---------- Highlights on the pages ----------
 
+/** What is on a page of the PDF on screen: made in the app, or stored in the file. */
+function annotationsOn(n: number): Shown[] {
+  if (!paper || !shown) return [];
+  const fingerprint = viewer.currentDoc()?.fingerprints[0];
+  const isHere = (h: Highlight) => (place.has(h.id) ? place.get(h.id) === shown!.path : !h.pdf || h.pdf === fingerprint);
+  const own = lib()
+    .highlights(paper.citekey, paper.title)
+    .filter((h) => h.page === n && isHere(h));
+  return [...own, ...untouched(paper, (read.get(shown.path)?.highlights ?? []).filter((h) => h.page === n))];
+}
+
 function paintPage(div: HTMLElement, n: number) {
   const marks = div.querySelector<HTMLElement>(".marks");
   if (!marks) return;
   if (!paper || !shown) return;
-  // Highlights stored in the PDF file are already drawn by pdf.js on the canvas.
-  const fingerprint = viewer.currentDoc()?.fingerprints[0];
-  const isHere = (h: Highlight) => (place.has(h.id) ? place.get(h.id) === shown!.path : !h.pdf || h.pdf === fingerprint);
-  marks.innerHTML = lib()
-    .highlights(paper.citekey, paper.title)
-    .filter((h) => h.page === n && isHere(h))
+  // Those stored in the PDF file are already drawn by pdf.js on the canvas.
+  marks.innerHTML = annotationsOn(n)
+    .filter((h) => isMarkup(h) && !h.fromPdf)
     .flatMap((h) =>
       h.rects.map(
         (r) =>
-          `<div class="mark" data-id="${esc(h.id)}" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;background:${COLORS[h.color] ?? h.color}"></div>`,
+          `<div class="mark ${h.type ?? ""}" data-id="${esc(h.id)}" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;--c:${esc(COLORS[h.color] ?? h.color)}"></div>`,
       ),
     )
     .join("");
+  paintWriting(div);
 }
 
 function repaint() {
+  // Take off the page what was changed or deleted here, and the comments, which the app draws itself.
+  const inFile = (shown && paper && read.get(shown.path)?.highlights) || [];
+  const same = new Set(paper ? untouched(paper, inFile) : []);
+  if (inFile.length) viewer.hideAnnotations(new Map(inFile.filter((h) => !same.has(h) || (isNote(h) && !h.drawn)).map((h) => [h.annot!, h.page])));
   $("viewer-pages")
     .querySelectorAll<HTMLElement>(".page[data-drawn]")
     .forEach((div) => paintPage(div, Number(div.dataset.page)));
@@ -514,7 +532,10 @@ toolbar.addEventListener("click", async (e) => {
     entry.rects.push({ x: (cr.left - pr.left) / pr.width, y: (cr.top - pr.top) / pr.height, w: cr.width / pr.width, h: cr.height / pr.height });
     byPage.set(n, entry);
   }
-  const text = range.toString().replace(/\s+/g, " ").trim();
+  // Lines end with a <br>, which isn't a space for toString().
+  const selected = range.cloneContents();
+  for (const br of selected.querySelectorAll("br")) br.replaceWith(" ");
+  const text = (selected.textContent ?? "").replace(/\s+/g, " ").trim();
   const pdf = viewer.currentDoc()?.fingerprints[0];
   const done = () => {
     window.getSelection()?.removeAllRanges();
@@ -555,6 +576,42 @@ toolbar.addEventListener("click", async (e) => {
   // Made on another version: copy it to the first one.
   if (shown && shown.path !== versions[0]?.path) await sync();
 });
+
+// ---------- Writing on the page, and exporting it ----------
+
+initWriting({
+  paper: () => paper,
+  on: annotationsOn,
+  changed: (id, h) => {
+    if (h && shown) place.set(id, shown.path);
+    panel.put(id, h);
+    repaint();
+  },
+  before: () => panel.saveComments(),
+});
+
+$("viewer-export").onclick = async () => {
+  const [a, v, doc] = [paper, shown, viewer.currentDoc()];
+  if (!a || !v || !doc) return;
+  const button = $<HTMLButtonElement>("viewer-export");
+  saveWriting();
+  panel.saveComments();
+  button.disabled = true;
+  try {
+    // What is in the file is known once it was read.
+    await syncing;
+    const inFile = read.get(v.path)?.highlights ?? [];
+    const same = new Set(untouched(a, inFile));
+    const own = Array.from({ length: doc.numPages }, (_, i) => annotationsOn(i + 1)).flat().filter((h) => !h.fromPdf);
+    const { exportPdf, download } = await import("./exportpdf");
+    const { bytes } = await viewer.loadBytes(v.path);
+    download(await exportPdf(bytes, doc, own, inFile.filter((h) => !same.has(h))), `${v.path.replace(/^.*\//, "").replace(/\.pdf$/i, "")} (annotated).pdf`);
+  } catch (err) {
+    alert(`The PDF was not exported: ${(err as Error).message}`);
+  } finally {
+    button.disabled = false;
+  }
+};
 
 // ---------- Placing a highlight by hand ----------
 

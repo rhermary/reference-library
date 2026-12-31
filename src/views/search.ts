@@ -1,6 +1,7 @@
 // "Search everything": titles, highlights, notes, dailies, drawings, maps, reviews and the PDFs of Scratch, in one list.
 // It opens from the button at the top, or with ⌘K (Ctrl+K on Windows). The library's own search box only lists papers.
 
+import { isMarkup } from "../annotations";
 import { $, app, esc, lib, online } from "../app";
 import { citeLabel } from "../cite";
 import type { Article, Highlight, Review } from "../db";
@@ -156,24 +157,28 @@ function highlights(words: string[], reviews: Review[]): Group {
   const papersToReview = reviews.map(asPaper);
   const waiting = online() ? inScratch() : [];
   const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+  /** Notes typed on the page are found by their own text; the rest by the passage. */
+  const told = (h: Pick<Highlight, "type" | "text" | "comment">) =>
+    isMarkup(h) ? { title: excerpt(h.text, words), text: h.comment && excerpt(h.comment, words) } : { title: excerpt(h.comment || "Handwriting", words), text: "" };
+  const sign = (h: Pick<Highlight, "type" | "text" | "comment">) => squash(isMarkup(h) ? h.text : h.comment);
   for (const h of lib().findHighlights(words)) {
     const review = papersToReview.find((p) => p.citekey === h.citekey);
     const a = lib().get(h.citekey, h.title) ?? review;
     const pdf = a ? undefined : waiting.find((i) => paperOf(i).citekey === h.citekey);
-    if (pdf) found.push({ title: excerpt(h.text, words), from: `Scratch, p. ${h.page} · ${titleOf(pdf)}`, text: h.comment && excerpt(h.comment, words), open: () => leave(() => openPdf(pdf, h)) });
+    if (pdf) found.push({ ...told(h), from: `Scratch, p. ${h.page} · ${titleOf(pdf)}`, open: () => leave(() => openPdf(pdf, h)) });
     if (!a) continue;
-    known.add(`${h.citekey} ${squash(h.text)}`);
-    found.push({ title: excerpt(h.text, words), from: `${citeLabel(a)}, p. ${h.page} · ${a.title}`, text: h.comment && excerpt(h.comment, words), open: () => read(a, h) });
+    known.add(`${h.citekey} ${sign(h)}`);
+    found.push({ ...told(h), from: `${citeLabel(a)}, p. ${h.page} · ${a.title}`, open: () => read(a, h) });
   }
   // Those made in other PDF apps are only in the notes.
   for (const [citekey, note] of noteIndex) {
     if (!note.includes("## Annotations") || !hasWords(note, words)) continue;
-    const hits = parseAnnotations(note).items.filter((i) => hasWords(`${i.text} ${i.comment}`, words) && !known.has(`${citekey} ${squash(i.text)}`));
+    const hits = parseAnnotations(note).items.filter((i) => hasWords(`${i.text} ${i.comment}`, words) && !known.has(`${citekey} ${sign(i)}`));
     const a = hits.length ? lib().byCitekey(citekey) : undefined;
     if (!a) continue;
     for (const i of hits) {
       const at = { id: "", citekey, title: a.title, page: i.page, rects: [], text: i.text, color: "", comment: i.comment, created: "", elsewhere: i.elsewhere };
-      found.push({ title: excerpt(i.text, words), from: `${citeLabel(a)}, p. ${i.page} · ${a.title}`, text: i.comment && excerpt(i.comment, words), open: () => read(a, at) });
+      found.push({ ...told(i), from: `${citeLabel(a)}, p. ${i.page} · ${a.title}`, open: () => read(a, at) });
     }
   }
   return { kind: "highlights", found, total: found.length };

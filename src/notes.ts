@@ -2,6 +2,7 @@
 // compatible with the Obsidian Reference Linker plugin (same frontmatter, and an
 // "## Annotations" section at the end that is rewritten from the highlights).
 
+import { anchorOf, isInk, isNote } from "./annotations";
 import { del, get, set } from "./cache";
 import type { Shown } from "./carry";
 import type { Article } from "./db";
@@ -252,9 +253,16 @@ export function withAnnotations(text: string, highlights: Shown[], rest = ""): s
   const head = body(text).replace(/\s+$/, "");
   if (!highlights.length && !rest) return head + "\n";
   const lines = highlights.map((h) => {
+    // Typed notes and handwriting have a place on the page instead of a passage.
+    const where = `(p. ${h.page}${h.elsewhere ? `, ${h.elsewhere}` : ""})`;
+    const anchor = (h as { anchor?: string }).anchor ?? anchorOf(h.id ?? "");
+    if (isNote(h)) return `- 📝 ${h.comment.trim().replace(/\s*\n\s*/g, "<br>")} ${where} ^${anchor}`;
+    if (isInk(h)) return `- ✏️ ${h.comment.trim().replace(/\s*\n\s*/g, "<br>") || "Handwriting"} ${where}`;
     const quote = h.text.replace(/\s+/g, " ").trim();
-    const comment = h.comment.trim() ? `\n    ${h.comment.trim().replace(/\n/g, "\n    ")}` : "";
-    return `- ==${quote}== (p. ${h.page}${h.elsewhere ? `, ${h.elsewhere}` : ""})${comment}`;
+    const said = h.comment.trim();
+    // Its name comes last, so that it can be shown in the text too. Code and formulas end on a line of their own.
+    const comment = said ? `\n    ${said.replace(/\n/g, "\n    ")}${/(```|\$\$)$/.test(said) ? "\n    " : " "}^${anchor}` : "";
+    return `- ==${quote}== ${where}${comment}`;
   });
   if (rest) lines.push(lines.length ? `\n${rest}` : rest);
   return `${head}\n\n${ANNOTATIONS}\n\n${lines.join("\n")}\n`;
@@ -266,7 +274,12 @@ export interface NoteAnnotation {
   comment: string;
   /** The version of the PDF it is in, when that isn't the main one. */
   elsewhere?: string;
+  type?: "note" | "ink";
+  /** The name of a note, or of a highlight with a comment, in the file. */
+  anchor?: string;
 }
+
+const PLACED = /^- (📝|✏️) (.*) \(p\. (\d+)(?:, ([^)]+))?\)(?: \^([\w-]+))?$/u;
 
 /**
  * Read the "## Annotations" section back. `rest` is whatever is not in the format
@@ -279,8 +292,20 @@ export function parseAnnotations(text: string): { items: NoteAnnotation[]; rest:
   let current: NoteAnnotation | null = null;
   for (const line of i < 0 ? [] : text.slice(i).split("\n").slice(1)) {
     const m = /^- ==(.*)== \(p\. (\d+)(?:, ([^)]+))?\)$/.exec(line);
+    const p = PLACED.exec(line);
     if (m) items.push((current = { text: m[1], page: Number(m[2]), comment: "", elsewhere: m[3] }));
-    else if (current && line.startsWith("    ")) current.comment += (current.comment ? "\n" : "") + line.slice(4);
+    else if (p) {
+      const ink = p[1] !== "📝";
+      const comment = ink && p[2] === "Handwriting" ? "" : p[2].replace(/<br>/g, "\n");
+      items.push({ type: ink ? "ink" : "note", text: "", page: Number(p[3]), comment, elsewhere: p[4], anchor: p[5] });
+      current = null;
+    }
+    else if (current && line.startsWith("    ")) {
+      const named = /^(.*?) ?\^(note-\w+)$/.exec(line.slice(4));
+      if (named) current.anchor = named[2];
+      const said = named ? named[1] : line.slice(4);
+      if (said || !named) current.comment += (current.comment ? "\n" : "") + said;
+    }
     else {
       if (line.trim()) current = null;
       rest.push(line);
