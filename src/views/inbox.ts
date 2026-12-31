@@ -19,7 +19,7 @@ import { asPaper } from "../reviewfiles";
 import * as tabs from "../tabs";
 import { openAdd } from "./add";
 import { filters } from "./sidebar";
-import { receiveLists } from "./suggestions";
+import { questionOf, receiveLists } from "./suggestions";
 
 export interface Item {
   file: scratch.ScratchFile;
@@ -790,7 +790,7 @@ function topicAt(e: DragEvent): string {
   if (dialog().open) return scope;
   const over = (e.target as Element | null)?.closest?.<HTMLElement>("[data-topic]");
   if (over) return over.dataset.topic!;
-  return app.openMapPath === null && $("viewer").hidden ? app.openTopic ?? "" : "";
+  return app.openMapPath === null && $("viewer").hidden && questionOf(app.openTopic) === null ? app.openTopic ?? "" : "";
 }
 
 /** Whether a dropped PDF is a paper to review: on their page, their form, or their name in the sidebar. */

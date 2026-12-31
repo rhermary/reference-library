@@ -6,7 +6,7 @@ import { $, app, esc, lib, online } from "../app";
 import type { Article } from "../db";
 import { fillPicture, pictureOf } from "../pagepictures";
 import { topicTag } from "../scratch";
-import { initSuggestions, suggestionsHtml, suggestionsLink } from "./suggestions";
+import { initSuggestions, questionHtml, questionOf, suggestionsHtml, suggestionsLink } from "./suggestions";
 import { addTopic, allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, titleOf, topicSelect, openItem, type Item } from "./inbox";
 
 /** Papers of the library to list; the rest are a search away. */
@@ -34,7 +34,7 @@ export function initTopics(): void {
     if (el instanceof HTMLInputElement && el.type === "file") {
       const files = [...(el.files ?? [])];
       el.value = "";
-      if (files.length) void receive(files, app.openTopic ?? "");
+      if (files.length) void receive(files, questionOf(app.openTopic) === null ? app.openTopic ?? "" : "");
     } else if (el instanceof HTMLSelectElement) {
       const item = itemAt(el);
       menu = null;
@@ -228,7 +228,8 @@ function render(): void {
   papers = found.papers;
   const { total } = found;
   const folders = topic ? [] : allTopics();
-  const html = `
+  const question = questionOf(topic);
+  const html = question !== null ? questionHtml(question) : `
     ${topic ? `<button type="button" class="small ghost" data-topic="">‹ Scratch</button>` : ""}
     <div class="topic-head"><h2>${esc(topic || "Scratch")}</h2>
       ${topic ? "" : suggestionsLink() + button("folder", "+ Folder")}

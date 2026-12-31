@@ -1034,12 +1034,17 @@ img.drawing { cursor: pointer; }
 /* Looking at a PDF of Scratch isn't a tab: it covers them until it is closed. */
 #viewer.preview { inset: 0; z-index: 22; }
 
-/* Suggestions, on the Scratch page */
+/* Suggestions: a card per question on the Scratch page, and the page of a question */
 #suggestions { scroll-margin-top: 4rem; margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-#suggestions h3 { flex: 1 1 auto; margin: 0; }
-#suggestions h4 { margin: .5rem 0; }
-#suggestions .fold { display: flex; align-items: baseline; gap: .5rem; width: 100%; padding: .5rem .2rem; border: none; background: none; color: inherit; text-align: left; }
-#suggestions .fold .muted { font-weight: 400; }
-#suggestions li .title { font-weight: 600; }
-#suggestions li .row a { color: var(--accent); font-size: .9rem; }
-#suggestions label select { width: auto; margin: 0; }
+#suggestions h3 { margin: 0; }
+#suggestions .folder .sheet { fill: var(--surface); stroke: var(--line); }
+#suggestions .folder .lines { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+#suggestions .add-list { position: relative; cursor: pointer; }
+#suggestions .add-list input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#suggestions .add-list:focus-within .plus-card { outline: 3px solid var(--accent); outline-offset: 2px; }
+#suggestions .plus-card { display: grid; place-items: center; width: 7.2rem; height: 5.6rem; margin-bottom: .8rem; border: 2px dashed var(--control); border-radius: 8px; color: var(--accent); font-size: 2rem; }
+#question li .title { font-weight: 600; }
+#question li .row a { color: var(--accent); font-size: .9rem; }
+#question label select { width: auto; margin: 0; }
+#suggestions .tile-picture { height: 6.8rem; }
+#suggestions .add-list { margin: 0; }

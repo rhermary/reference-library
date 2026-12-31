@@ -143,11 +143,11 @@ the topic, so it stays listed on the page while its PDF moves to its venue folde
 
 ### Suggestions
 
-The **Suggestions** section of the Scratch page holds papers found for you, such as a list made by Claude, that you haven't decided on.
-Drop the list (a `.json` file) anywhere in the app, or press **Open a list**. The papers are grouped by what was asked for, with the reason each was picked.
+**Suggestions**, at the bottom of the Scratch page, holds papers found for you, such as a list made by Claude, that you haven't decided on.
+There is a card for each question you asked. Click it for its papers, with the reason each was picked. **Add a list** makes a new card from a `.json` file; dropping the file anywhere in the app does the same. A card goes away when nothing is left to decide in it.
 
-- **Add to library** gives the paper its citekey and the status *To Read*, and puts it in the project chosen above the group. If the venue is unknown, or something is missing, it asks.
-- **Keep for later** leaves it there. **Dismiss** takes it away, and it isn't suggested again by a later list.
+- **Add to library** gives the paper its citekey and the status *To Read*, and puts it in the project chosen at the top. If the venue is unknown, or something is missing, it asks.
+- **Keep for later** leaves it there. **Dismiss** takes it away, and it isn't suggested again by a later list. **Dismiss the rest** does that for all that are left.
 - Papers you already have, found by their title, are marked.
 
 Suggestions are saved in `suggestions.json`, next to the database and apart from it: they are not in the library, its counts or the maps. **Search everything** lists them on their own.
