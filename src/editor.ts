@@ -130,6 +130,12 @@ function ready(view: EditorView): void {
   if (!view.hasFocus && !view.state.selection.main.to) view.dispatch({ selection: { anchor: view.state.doc.length } });
 }
 
+/** Write something in the text, where the cursor is. */
+export function insertText(view: EditorView, text: string): void {
+  ready(view);
+  view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true });
+}
+
 /** Make a drawing and show it where the cursor is. */
 export async function insertDrawing(view: EditorView, notePath: string): Promise<void> {
   ready(view);

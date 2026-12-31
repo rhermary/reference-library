@@ -40,10 +40,12 @@ def ensure_schema(db: sqlite3.Connection) -> None:
     )
     db.execute(
         "CREATE TABLE IF NOT EXISTS highlights(id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, "
-        "rects TEXT, text TEXT, color TEXT, comment TEXT, created TEXT, pdf TEXT)"
+        "rects TEXT, text TEXT, color TEXT, comment TEXT, created TEXT, pdf TEXT, type TEXT, data TEXT)"
     )
-    if "pdf" not in {r[1] for r in db.execute("PRAGMA table_info(highlights)")}:
-        db.execute("ALTER TABLE highlights ADD COLUMN pdf TEXT")
+    have = {r[1] for r in db.execute("PRAGMA table_info(highlights)")}
+    for col in ("pdf", "type", "data"):
+        if col not in have:
+            db.execute(f"ALTER TABLE highlights ADD COLUMN {col} TEXT")
     db.execute("CREATE TABLE IF NOT EXISTS highlights_deleted(id TEXT PRIMARY KEY)")
     db.execute(
         "CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, title TEXT, venue TEXT, year INTEGER, number TEXT, "
@@ -125,10 +127,10 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
     elif kind == "highlight":
         h = c["highlight"]
         db.execute(
-            "INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created, pdf) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created, pdf, type, data) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (h["id"], h["citekey"], h["title"], h["page"], json.dumps(h["rects"], separators=(",", ":")),
-             h["text"], h["color"], h["comment"], h["created"], h.get("pdf")),
+             h["text"], h["color"], h["comment"], h["created"], h.get("pdf"), h.get("type"), h.get("data")),
         )
         db.execute("DELETE FROM highlights_deleted WHERE id = ?", (h["id"],))
     elif kind == "highlight-edit":

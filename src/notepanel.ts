@@ -4,10 +4,11 @@
 // the highlights, like the Obsidian plugin does, so they are searchable.
 
 import type { EditorView } from "@codemirror/view";
+import { anchorOf, inkPicture, isMarkup, isNote } from "./annotations";
 import { commit, esc, lib } from "./app";
-import { copyId, REMOVED, type Shown } from "./carry";
+import { adopted, copyId, REMOVED, type Shown } from "./carry";
 import type { Article, Highlight } from "./db";
-import { createEditor, insertDrawing, insertFiles, textOf } from "./editor";
+import { createEditor, insertDrawing, insertFiles, insertText, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { body, loadNote, notePathOf, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
 import { ConflictError } from "./drive";
@@ -43,6 +44,8 @@ let behind: NotePanel | null = null;
 export type Drawings = { elsewhere: string; count: number; page: number };
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+/** What tells an annotation from the others of the paper, in the note and in the app. */
+const signOf = (h: Pick<Highlight, "page" | "text" | "comment" | "type">) => `${h.page} ${isMarkup(h) ? squash(h.text) : `${h.type} ${squash(h.comment)}`}`;
 
 export class NotePanel {
   paper: Article | null = null;
@@ -52,7 +55,9 @@ export class NotePanel {
   /** Highlights stored in the PDF file. Until the PDF is read, those listed in the note. */
   private pdfHighlights: Shown[] = [];
   private pdfRead = false;
-  /** Drawings and typed comments in the other versions of the PDF. */
+  /** Those listed in the note as it was loaded. */
+  private noted = new Set<string>();
+  /** Shapes and stamps in the other versions of the PDF. */
   private drawings: Drawings[] = [];
   /** Text of the Annotations section that isn't a highlight. */
   private rest = "";
@@ -93,8 +98,8 @@ export class NotePanel {
       <div class="warn note-conflict" hidden></div>
       <div class="note-edit"></div>
       <div class="note-preview markdown" tabindex="0" hidden></div>
-      <section class="hl-box" aria-label="Highlights">
-        <h3>Highlights <span class="hl-count"></span></h3>
+      <section class="hl-box" aria-label="Highlights and notes">
+        <h3>Highlights and notes <span class="hl-count"></span></h3>
         <ul class="hl-list"></ul>
       </section>`;
     this.$("note-mode").onclick = () => this.setPreview(!!this.$("note-preview").hidden);
@@ -164,13 +169,14 @@ export class NotePanel {
       this.note = note;
       // Highlights made in Adobe are only known from the note until the PDF is opened.
       const { items, rest } = parseAnnotations(note.text);
-      const own = new Set(this.highlights.map((h) => `${h.page} ${squash(h.text)}`));
+      const own = new Set(this.highlights.map(signOf));
+      this.noted = new Set(items.map(signOf));
       this.rest = rest;
       if (!this.pdfRead) {
         // The note also says which ones are only in another version of the PDF.
-        for (const i of items) for (const h of this.highlights) if (i.elsewhere && i.page === h.page && i.text === squash(h.text)) h.elsewhere = i.elsewhere;
+        for (const i of items) for (const h of this.highlights) if (i.elsewhere && signOf(i) === signOf(h)) h.elsewhere = i.elsewhere;
         this.pdfHighlights = items
-          .filter((h) => !own.has(`${h.page} ${h.text}`))
+          .filter((h) => !own.has(signOf(h)))
           .map((h, i) => ({ ...h, id: `note-${i}`, citekey: a.citekey, title: a.title, rects: [], color: "var(--control)", created: "", fromPdf: true }));
       }
       this.view?.destroy();
@@ -199,10 +205,20 @@ export class NotePanel {
     if (el) el.textContent = text;
   }
 
+  /** ![[#^note-…]] is the text of a note typed on the PDF. */
+  private withNotes(text: string): string {
+    if (!text.includes("![[#^")) return text;
+    const notes = new Map(this.all().filter(isNote).map((h) => [(h as { anchor?: string }).anchor ?? anchorOf(h.id), h]));
+    return text.replace(/!\[\[#\^([\w-]+)(?:\|[^\]]*)?\]\]/g, (all, name) => {
+      const h = notes.get(name);
+      return h ? `${h.comment.trim()} *(p. ${h.page})*` : all;
+    });
+  }
+
   private setPreview(on: boolean) {
     if (!this.view) return;
     if (on) {
-      const text = textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, "");
+      const text = this.withNotes(textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, ""));
       // A new note only has the paper's title.
       const empty = !text.replace(/^\s*# .*/, "").trim();
       this.$("note-preview").innerHTML = renderMarkdown(text, this.note?.path) + (empty ? `<p><button class="link" data-write>Nothing written yet. Click to write.</button></p>` : "");
@@ -252,6 +268,16 @@ export class NotePanel {
     return this.saving;
   }
 
+  /** Change an annotation that is stored in the PDF file: from now on it is saved in the app. */
+  private adopt(h: Shown): Shown {
+    const own = { ...adopted(h), ...(h.elsewhere ? { elsewhere: h.elsewhere } : {}) };
+    this.pdfHighlights = this.pdfHighlights.filter((x) => x.id !== h.id);
+    this.highlights.push(own);
+    void commit({ kind: "highlight", highlight: adopted(own) });
+    this.options.onHighlights?.();
+    return own;
+  }
+
   saveComments() {
     for (const id of this.editedComments) {
       const h = this.highlights.find((x) => x.id === id);
@@ -290,6 +316,22 @@ export class NotePanel {
     this.touch(500);
   }
 
+  /** A note or handwriting was made, changed or deleted on the page. */
+  put(id: string, h: Highlight | null) {
+    if (!this.paper || (h && h.citekey !== this.paper.citekey)) return;
+    this.pdfHighlights = this.pdfHighlights.filter((x) => x.id !== id);
+    const at = this.highlights.findIndex((x) => x.id === id);
+    if (at >= 0) this.highlights.splice(at, 1, ...(h ? [{ ...this.highlights[at], ...h }] : []));
+    else if (h) this.highlights.push(h);
+    this.renderHighlights();
+    this.refreshPreview();
+    this.touch(500);
+  }
+
+  private refreshPreview() {
+    if (this.view && !this.$("note-preview").hidden && textOf(this.view).includes("![[#^")) this.setPreview(true);
+  }
+
   /** The highlights as they are once the PDFs were read. They replace the ones listed in the note. */
   setHighlights(own: Shown[], inFiles: Shown[], drawings: Drawings[], changed: boolean) {
     // A comment may have been typed meanwhile.
@@ -299,7 +341,9 @@ export class NotePanel {
     this.pdfHighlights = inFiles;
     this.drawings = drawings;
     this.renderHighlights();
-    if (changed) this.touch(500);
+    this.refreshPreview();
+    // What was annotated in another app is written in the note too, so that it is searched and seen in Obsidian.
+    if (changed || inFiles.some((h) => !this.noted.has(signOf(h)))) this.touch(500);
   }
 
   private renderHighlights() {
@@ -310,22 +354,29 @@ export class NotePanel {
     const typingIn = typing?.closest<HTMLElement>("li")?.dataset.id;
     this.$("hl-count").textContent = all.length ? `(${all.length})` : "";
     const { onPlace } = this.options;
+    // Only known from the note until the PDF is read.
+    const fixed = (h: Shown) => h.fromPdf && !h.annot;
     const item = (h: Shown) => `<li data-id="${esc(h.id)}">
           <div class="hl-head"><span class="dot" style="background:${esc(COLORS[h.color] ?? h.color)}"></span>
             ${h.elsewhere === REMOVED ? `<span class="muted">p. ${h.page}, ${REMOVED}</span>` : `<button class="link" data-go>p. ${h.page}${h.elsewhere ? `, ${esc(h.elsewhere)}` : ""}</button>`}
-            ${onPlace && (h.elsewhere || h.id === copyId(h.id)) ? `<button class="link" data-place>${h.elsewhere ? "Place by hand" : "Move"}</button>` : ""}
-            ${h.fromPdf ? `<span class="muted small">in the PDF file</span>` : `<button class="link danger" data-del>Delete</button>`}</div>
-          <blockquote data-go>${esc(h.text)}</blockquote>
-          ${h.fromPdf ? (h.comment ? `<p class="small">${esc(h.comment)}</p>` : "") : `<textarea data-comment rows="1" placeholder="Comment…">${esc(h.comment)}</textarea>`}
+            ${isMarkup(h) ? "" : `<span class="muted small">${isNote(h) ? "Note" : "Handwriting"}</span>`}
+            ${onPlace && isMarkup(h) && (h.elsewhere || h.id === copyId(h.id)) ? `<button class="link" data-place>${h.elsewhere ? "Place by hand" : "Move"}</button>` : ""}
+            ${isNote(h) && this.note ? `<button class="link" data-insert title="Show this note in your text, where the cursor is">Put in the text</button>` : ""}
+            ${h.fromPdf ? `<span class="muted small">in the PDF file</span>` : ""}
+            ${fixed(h) ? "" : `<button class="link danger" data-del>Delete</button>`}</div>
+          ${isMarkup(h) ? `<blockquote data-go>${esc(h.text)}</blockquote>` : `${inkPicture(h)}${h.text ? `<p class="muted small hl-near">near “${esc(h.text)}”</p>` : ""}`}
+          ${fixed(h) ? (h.comment ? `<p class="small">${esc(h.comment)}</p>` : "") : `<textarea data-comment rows="1" placeholder="${isNote(h) ? "Note" : "Comment"}…">${esc(h.comment)}</textarea>`}
         </li>`;
     const here = all.filter((h) => !h.elsewhere);
-    const lost = all.filter((h) => h.elsewhere);
+    const lost = all.filter((h) => h.elsewhere && isMarkup(h));
+    const others = all.filter((h) => h.elsewhere && !isMarkup(h));
     const main = (this.official ?? (this.paper && mainKind(this.paper) === "official")) ? "official" : "main";
     list.innerHTML =
-      (here.length ? here.map(item).join("") : `<li class="muted">No highlights yet. Select text in the PDF to add one.</li>`) +
+      (here.length ? here.map(item).join("") : `<li class="muted">Nothing yet. Select text in the PDF to highlight it, or use the buttons above it to write on the page.</li>`) +
       (lost.length ? `<li class="hl-lost"><strong>Not found in the ${main} version (${lost.length})</strong></li>${lost.map(item).join("")}` : "") +
+      (others.length ? `<li class="hl-lost"><strong>Notes and handwriting on other versions (${others.length})</strong></li>${others.map(item).join("")}` : "") +
       this.drawings
-        .map((d, i) => `<li class="muted small">${d.count} drawing${d.count === 1 ? "" : "s"} or comment${d.count === 1 ? "" : "s"} only in the ${esc(d.elsewhere)}. <button class="link" data-drawing="${i}">Open</button></li>`)
+        .map((d, i) => `<li class="muted small">${d.count} drawing${d.count === 1 ? "" : "s"} only in the ${esc(d.elsewhere)}. <button class="link" data-drawing="${i}">Open</button></li>`)
         .join("");
     if (typing && typingIn) {
       const box = list.querySelector<HTMLTextAreaElement>(`li[data-id="${CSS.escape(typingIn)}"] textarea`);
@@ -341,8 +392,15 @@ export class NotePanel {
       if (!h) return;
       if (t.closest("[data-go]")) this.options.onGo(h);
       if (t.closest("[data-place]")) onPlace?.(h);
+      if (t.closest("[data-insert]") && this.view) {
+        insertText(this.view, `![[#^${(h as { anchor?: string }).anchor ?? anchorOf(h.id)}]]`);
+        this.setPreview(false);
+        // The note is only named in the file from its next save.
+        this.touch(500);
+      }
       if (t.closest("[data-del]")) {
         this.highlights = this.highlights.filter((x) => x.id !== h.id);
+        this.pdfHighlights = this.pdfHighlights.filter((x) => x.id !== h.id);
         await commit({ kind: "highlight-delete", id: h.id });
         // With the one it was copied from, if that was made in the app.
         const original = h.id.startsWith("copy-") && h.id.slice(5);
@@ -354,7 +412,9 @@ export class NotePanel {
     };
     list.oninput = (e) => {
       const ta = e.target as HTMLTextAreaElement;
-      const h = this.highlights.find((x) => x.id === ta.closest<HTMLElement>("li")?.dataset.id);
+      const id = ta.closest<HTMLElement>("li")?.dataset.id;
+      const inFile = this.pdfHighlights.find((x) => x.id === id && x.annot);
+      const h = inFile ? this.adopt(inFile) : this.highlights.find((x) => x.id === id);
       if (!h) return;
       h.comment = ta.value;
       this.editedComments.add(h.id);

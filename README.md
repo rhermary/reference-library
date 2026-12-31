@@ -134,6 +134,29 @@ shows them as folders, next to the PDFs that are in none, each with a picture of
 From the **⋯** of a PDF you can move it to another topic, delete it, or find its paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
+## Notes and handwriting on a PDF
+
+The two buttons at the top of a PDF write on its pages:
+
+- **Type a note**: press the button, then click where the note goes. Click its marker to change it, drag the marker to move it.
+- **Write by hand**: with an Apple Pencil, the mouse or a finger. Once a pen has been used, fingers scroll; **Finger writes** changes that.
+  The eraser takes whole strokes away.
+
+They are listed at the bottom of the paper's Markdown, under *Annotations*, with the highlights:
+
+```
+- 📝 Is this a fair baseline? (p. 3, near "4 Experiments") ^note-1x2y3z
+- ✏️ Handwriting (p. 4, near "Table 2: …")
+```
+
+**Put in the text** in the list adds `![[#^note-1x2y3z]]` to your note, which shows the comment there, in the app and in Obsidian.
+
+Annotations stored inside a PDF (highlights, underlined and struck passages, comments, text boxes and handwriting made in Adobe, Preview…) are
+listed and written in the Markdown in the same way when the PDF is opened. They can be changed and deleted in the app. Shapes and stamps are only counted.
+
+The PDF files are never changed: everything is saved in `database.changes.json`. **Export** downloads a copy of the PDF
+with all of it inside, as annotations that other apps can show and change.
+
 ## Preprint and official PDF of the same paper
 
 A paper can keep several PDFs. It opens with the official one, and the menu next to the title switches to the others.
@@ -144,7 +167,7 @@ Highlights made on another version, in the app or in Adobe, are copied to the sa
 colour and comment, when you open the paper. The passage is found by its words and those around it, so line breaks and small edits don't matter.
 The ones that aren't there any more are listed under **Not found in the official version**: open them in their own PDF,
 or press **Place by hand** and select the passage. **Move** corrects a copy that is in the wrong place.
-Drawings and typed comments have no passage to look for: they stay on their version, with a link to it. The other PDFs are never changed.
+Notes and handwriting on the page have no passage to look for: they stay on their version and are listed with a link to it. The other PDFs are never changed.
 
 ## Papers to review
 

@@ -2,6 +2,7 @@
 // compatible with the Obsidian Reference Linker plugin (same frontmatter, and an
 // "## Annotations" section at the end that is rewritten from the highlights).
 
+import { anchorOf, isInk, isNote } from "./annotations";
 import { del, get, set } from "./cache";
 import type { Shown } from "./carry";
 import type { Article } from "./db";
@@ -252,6 +253,12 @@ export function withAnnotations(text: string, highlights: Shown[], rest = ""): s
   const head = body(text).replace(/\s+$/, "");
   if (!highlights.length && !rest) return head + "\n";
   const lines = highlights.map((h) => {
+    // Typed notes and handwriting have a place on the page instead of a passage.
+    const near = h.text ? `, near "${h.text.replace(/\s+/g, " ").replace(/"/g, "'").trim()}"` : "";
+    const where = `(p. ${h.page}${near}${h.elsewhere ? `, ${h.elsewhere}` : ""})`;
+    const anchor = (h as { anchor?: string }).anchor ?? anchorOf(h.id ?? "");
+    if (isNote(h)) return `- 📝 ${h.comment.trim().replace(/\s*\n\s*/g, "<br>")} ${where} ^${anchor}`;
+    if (isInk(h)) return `- ✏️ ${h.comment.trim().replace(/\s*\n\s*/g, "<br>") || "Handwriting"} ${where}`;
     const quote = h.text.replace(/\s+/g, " ").trim();
     const comment = h.comment.trim() ? `\n    ${h.comment.trim().replace(/\n/g, "\n    ")}` : "";
     return `- ==${quote}== (p. ${h.page}${h.elsewhere ? `, ${h.elsewhere}` : ""})${comment}`;
@@ -266,7 +273,12 @@ export interface NoteAnnotation {
   comment: string;
   /** The version of the PDF it is in, when that isn't the main one. */
   elsewhere?: string;
+  type?: "note" | "ink";
+  /** The name of a typed note in the file. */
+  anchor?: string;
 }
+
+const PLACED = /^- (📝|✏️) (.*) \(p\. (\d+)(?:, near "([^"]*)")?(?:, ([^)"]+))?\)(?: \^([\w-]+))?$/u;
 
 /**
  * Read the "## Annotations" section back. `rest` is whatever is not in the format
@@ -279,7 +291,14 @@ export function parseAnnotations(text: string): { items: NoteAnnotation[]; rest:
   let current: NoteAnnotation | null = null;
   for (const line of i < 0 ? [] : text.slice(i).split("\n").slice(1)) {
     const m = /^- ==(.*)== \(p\. (\d+)(?:, ([^)]+))?\)$/.exec(line);
+    const p = PLACED.exec(line);
     if (m) items.push((current = { text: m[1], page: Number(m[2]), comment: "", elsewhere: m[3] }));
+    else if (p) {
+      const ink = p[1] !== "📝";
+      const comment = ink && p[2] === "Handwriting" ? "" : p[2].replace(/<br>/g, "\n");
+      items.push({ type: ink ? "ink" : "note", text: p[4] ?? "", page: Number(p[3]), comment, elsewhere: p[5], anchor: p[6] });
+      current = null;
+    }
     else if (current && line.startsWith("    ")) current.comment += (current.comment ? "\n" : "") + line.slice(4);
     else {
       if (line.trim()) current = null;

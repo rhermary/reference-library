@@ -243,7 +243,7 @@ body:has(#viewer:not([hidden]), #maps:not([hidden]), #screen:not([hidden]), dial
 .badge.unknown { color: var(--pdf-unknown); border-color: currentColor; }
 
 /* Reader: PDF + note panel */
-.viewer-body { flex: 1; display: flex; min-height: 0; }
+.viewer-body { position: relative; flex: 1; display: flex; min-height: 0; }
 .viewer-body #viewer-pages { flex: 1; min-width: 0; }
 #reader-panel { display: none; width: min(42%, 560px); flex-direction: column; min-height: 0;
   background: var(--surface); border-left: 1px solid var(--line); color: var(--text); }
@@ -330,7 +330,42 @@ a.cite:hover { text-decoration: underline; }
 
 /* Highlights on the page */
 #viewer-pages .marks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
-#viewer-pages .mark { position: absolute; mix-blend-mode: multiply; opacity: .55; border-radius: 2px; }
+#viewer-pages .mark { position: absolute; mix-blend-mode: multiply; opacity: .55; border-radius: 2px; background: var(--c); }
+#viewer-pages .mark:is(.underline, .strikeout) { background: none; opacity: 1; border-radius: 0; }
+#viewer-pages .mark.underline { border-bottom: 2px solid var(--c); }
+#viewer-pages .mark.strikeout { background: linear-gradient(var(--c), var(--c)) center / 100% 2px no-repeat; }
+
+/* Notes and handwriting on the page */
+#viewer-tools { flex: none; gap: .3rem; }
+#viewer-tools button { display: inline-flex; align-items: center; gap: .3rem; }
+#viewer-tools .icon { width: 1.15rem; height: 1.15rem; }
+#viewer-tools [aria-pressed=true], #write-bar .ghost[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+#viewer.preview #viewer-tools { display: none; }
+#write-bar { position: absolute; z-index: 4; left: 50%; top: .6rem; translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4rem;
+  width: max-content; max-width: calc(100% - 1rem); padding: .4rem .6rem; border-radius: 12px; font-size: .9rem; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.25); touch-action: manipulation; }
+#write-bar[hidden] { display: none; }
+#write-bar .pen-colour { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid var(--surface); background: var(--c); }
+#write-bar .pen-colour[aria-pressed=true] { outline: 2px solid var(--accent); }
+#write-bar .pen-width { display: inline-flex; align-items: center; width: 34px; height: 30px; padding: 0 .4rem; }
+#write-bar .pen-width i { flex: 1; border-radius: 9px; background: currentColor; }
+#viewer-pages .ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#viewer-pages .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+#viewer-pages .pin { position: absolute; width: 24px; height: 24px; padding: 3px; pointer-events: auto; border: 1px solid rgba(0,0,0,.35); border-radius: 3px 8px 8px 8px; color: #2e3440;
+  box-shadow: 0 1px 4px rgba(0,0,0,.3); cursor: pointer; touch-action: none; }
+#viewer-pages .pin svg { display: block; width: 100%; height: 100%; }
+#viewer-pages .pin-card { position: absolute; z-index: 5; width: 260px; max-width: calc(100% - 8px); padding: .5rem; border-radius: 10px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+#viewer-pages .pin-card textarea { display: block; width: 100%; min-height: 5.5rem; margin: 0 0 .4rem; padding: .4rem .5rem; font: inherit; font-size: .9rem; color: var(--text); background: var(--page);
+  border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+#viewer-pages .pin-card .row { justify-content: space-between; align-items: center; }
+#viewer-pages:is(.noting, .inking) .textLayer { pointer-events: none; user-select: none; -webkit-user-select: none; }
+#viewer-pages:is(.noting, .inking) .page { cursor: crosshair; }
+#viewer-pages.inking { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#viewer-pages.inking .pin { pointer-events: none; }
+.ink-picture { display: block; max-width: 100%; height: 3.2rem; margin: .35rem 0; padding: .2rem; background: #fff; border-radius: 4px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.hl-near { margin: .3rem 0; }
+@media (pointer: coarse) { #viewer-pages .pin-card textarea { font-size: 16px; } }
 #viewer-pages .textLayer { z-index: 2; }
 #hl-toolbar { position: absolute; z-index: 30; display: flex; gap: .4rem; padding: .4rem .5rem; border-radius: 10px;
   background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.25); }

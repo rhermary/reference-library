@@ -46,10 +46,18 @@ export function asScratchPaper(file: Pdf, title: string): Article {
   };
 }
 
+/** What was deleted or changed of the annotations stored in the PDF is known by an id with its key. */
+async function rekeyInFile(from: string, to: string): Promise<void> {
+  if (from === to) return;
+  for (const start of [`pdf-${from}-`, `copy-pdf-${from}-`])
+    for (const id of lib().deletedUnder(start)) await commit({ kind: "highlight-delete", id: start.replace(from, () => to) + id.slice(start.length) });
+}
+
 /** The highlights belong to a key and a title: both can change. */
 export async function rekeyHighlights(from: string, to: Pick<Article, "citekey" | "title">): Promise<void> {
   for (const h of lib().highlightsUnder(from))
     if (h.citekey !== to.citekey || h.title !== to.title) await commit({ kind: "highlight", highlight: { ...h, citekey: to.citekey, title: to.title } });
+  await rekeyInFile(from, to.citekey);
 }
 
 /** What is written in the note of a PDF, without its heading and highlights. */
@@ -65,7 +73,10 @@ let busy = 0;
 export async function followPdf(from: Pdf, to: Pdf): Promise<void> {
   busy++;
   try {
-    if (from.id !== to.id) for (const h of lib().highlightsUnder(KEY + from.id)) await commit({ kind: "highlight", highlight: { ...h, citekey: KEY + to.id } });
+    if (from.id !== to.id) {
+      for (const h of lib().highlightsUnder(KEY + from.id)) await commit({ kind: "highlight", highlight: { ...h, citekey: KEY + to.id } });
+      await rekeyInFile(KEY + from.id, KEY + to.id);
+    }
     const [old, now] = [scratchNotePath(from.path), scratchNotePath(to.path)];
     if (old === now) return;
     const note = await readSaved(asScratchPaper(from, ""));
