@@ -39,6 +39,8 @@ export const app = {
   /** Which of the Dailies and Notes tabs is shown, how to show or leave them, and how to open a note by a link to it (set by writing). */
   openWriting: null as "dailies" | "notes" | null,
   showWriting: (_tab: "dailies" | "notes" | null, _day?: string) => {},
+  /** The note of a tab is a daily. */
+  dailyTab: false,
   /** The day shown in Dailies, how to show the note of a tab, and how to leave it for the list (set by writing). */
   dailyDay: (): string | null => null,
   showNote: async (_path: string): Promise<void> => {},

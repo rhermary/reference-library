@@ -35,6 +35,8 @@ The page you stopped at and the order are saved in `database.changes.json` (tabl
 The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 
 - **Dailies:** `Dailies/2024/09_Sep/24-09-18.md` (a folder copied as `dailies` works too). New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` are moved there. If a day has a note in both places, the old one stays where it is and is listed apart.
+  The search takes words, dates or both: `sept 2024`, `24-09`, `18/09/2024`, `monday gan`. A full date opens that day even if nothing is written yet. The calendar button shows a month, and `‹` `›` go to the previous and next day with a note.
+  **Open in a tab** (or `⌘` / `Ctrl` + click on one found) gives a day its own tab, so that several can be open at once.
 - **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. Notes on papers are not there but in `Papers/`.
 - **Images and files:** paste or drop them in a note, or press **Attach**. They go in an `attachments` folder next to the note, and are written as in Obsidian, `![[Pasted image 20250606155512.png]]`.
 - **Drawings:** press **Draw** in a note, or **+ Drawing** in the Notes tab, for a drawing made with Excalidraw. Click a drawing in a note to change it.
@@ -47,7 +49,7 @@ The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 Papers, maps and notes open in tabs at the top of the window, in two groups: on the left the page chosen in the sidebar and the maps, on the right the papers and notes.
 
 - Going back to a tab shows it as you left it: the page and zoom of a PDF, the place on a map, the note next to it. Changes are saved when you leave.
-- Opening something that has a tab goes to that tab. **Read, open next**, another note in the list of Notes and another map of the same project take the place of the present tab; `⌘` or `Ctrl` + click on that note or map opens it in a new one.
+- Opening something always gives it its own tab, or goes to the one it has. Only **Read, open next** closes the paper you have just read.
 - `✕` or the middle mouse button closes a tab. `Esc` leaves a paper without closing it. `☰` shows the sidebar over a paper.
 - When there isn't room for all, the ones used last stay in the bar. The arrow at the end lists every open tab, and can close all papers and notes at once.
 - The tabs are remembered on each device. The app still starts on Today.

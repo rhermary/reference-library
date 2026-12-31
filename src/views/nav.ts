@@ -107,8 +107,7 @@ function onClick(e: Event) {
     return;
   }
   if (map !== undefined) {
-    // Among the maps of the open one, it takes its place.
-    void openMap(map, false, !!el.closest("#maps-tabs") && !(e as MouseEvent).metaKey && !(e as MouseEvent).ctrlKey);
+    void openMap(map);
   } else if (newMap !== undefined) {
     addingTo = addingTo === newMap ? null : newMap;
     addingProject = false;
@@ -147,10 +146,10 @@ async function onSubmit(form: HTMLFormElement) {
   }
 }
 
-async function openMap(path: string, create = false, replace = false) {
+async function openMap(path: string, create = false) {
   closeDrawer();
   const m = await import("../maps");
-  await m.openMap(path, { create, replace });
+  await m.openMap(path, { create });
 }
 
 const mapButton = (m: MapFile, label = m.name) =>
@@ -173,7 +172,7 @@ export function renderNav(): void {
   const projects = lib().projects();
   /** Something else than the list of papers is shown. */
   const elsewhere = app.openToday || app.openProject !== null || app.openTopic !== null || app.openReviews || app.calendarOpen || app.openWriting !== null;
-  const page: Page | null = app.openMapPath !== null ? null : app.openWriting ?? (app.openToday ? "today" : app.openTopic !== null ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere ? "library" : null);
+  const page: Page | null = app.openMapPath !== null ? null : (app.openWriting === "notes" && app.dailyTab ? "dailies" : app.openWriting) ?? (app.openToday ? "today" : app.openTopic !== null ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere ? "library" : null);
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
   document.body.classList.toggle("on-map", app.openMapPath !== null);

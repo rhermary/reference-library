@@ -5,10 +5,12 @@ import { DailyNote, dayText } from "../dailynote";
 import { localDay, utc } from "../dates";
 import * as drive from "../drive";
 import * as tabs from "../tabs";
+import { dayTyped, searchDailies } from "../dailysearch";
+import { icon } from "../icons";
 import { NOTES_FOLDER, loadNote, removeNote, saveNote } from "../notes";
 import { PageNote } from "../pagenote";
 import type { Article } from "../db";
-import { DAILIES_FOLDER, cleanName, dailies, dailyFiles, dayOf, fileUrl, firstWords, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, projectFolder, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
+import { cleanName, dailies, dailyFiles, dailyPath, dayOf, fileUrl, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, projectFolder, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
 
 type Tab = "dailies" | "notes";
 const MANY = 60;
@@ -16,7 +18,9 @@ const FOLDERS_KEY = "reference-library:open-folders";
 
 let daily: DailyNote;
 let page: PageNote;
-/** First day of the month shown in the calendar. */
+/** What is dropped down in Dailies: what the search found, or the calendar. */
+let dropped: "found" | "calendar" | null = null;
+/** The month shown in the calendar. */
 let month = localDay().slice(0, 7);
 /** The field for a new note or a new name is open. */
 let form: "new" | "rename" | null = null;
@@ -44,7 +48,8 @@ export function initWriting(): void {
         <div class="writing-links"></div>
       </section>
     </div>`;
-  $("writing").innerHTML = part("dailies", "Dailies", `<button class="small" data-today>Today</button>`) + part("notes", "Notes", `<div class="row"><button class="small ghost" data-new-drawing>+ Drawing</button><button class="small" data-new>+ Note</button></div>`);
+  $("writing").innerHTML = part("dailies", "Dailies", `<div class="row"><button class="small ghost" data-calendar title="Calendar" aria-label="Calendar" aria-expanded="false">${icon("dailies")}</button><button class="small" data-today>Today</button></div>`) + part("notes", "Notes", `<div class="row"><button class="small ghost" data-new-drawing>+ Drawing</button><button class="small" data-new>+ Note</button></div>`);
+  $("writing").querySelector<HTMLInputElement>("[data-tab=dailies] input")!.placeholder = "Words or a date: sept 2024";
   const onCite = (key: string) => void import("../notepopup").then((p) => p.openCited(key));
   daily = new DailyNote(box("dailies", ".writing-note"), { onCite, onText: () => renderLinks("dailies") }, (day) => {
     month = day.slice(0, 7);
@@ -52,7 +57,24 @@ export function initWriting(): void {
   });
   page = new PageNote(box("notes", ".writing-note"), { onCite, onText: () => renderLinks("notes"), tools: `<button class="small ghost" data-rename>Rename</button><button class="small ghost" data-delete>Delete</button>` });
   $("writing").addEventListener("click", (e) => void onClick(e));
-  $("writing").addEventListener("input", (e) => (e.target as HTMLElement).matches("input[type=search]") && renderList());
+  const finder = $("writing").querySelector<HTMLElement>("[data-tab=dailies] > aside")!;
+  $("writing").addEventListener("input", (e) => {
+    if (!(e.target as HTMLElement).matches("input[type=search]")) return;
+    if (finder.contains(e.target as Node)) drop("found");
+    else renderList();
+  });
+  finder.querySelector("input")!.addEventListener("focus", () => query("dailies") && drop("found"));
+  document.addEventListener("pointerdown", (e) => dropped && !finder.contains(e.target as Node) && drop(null));
+  finder.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !dropped) return;
+    e.preventDefault();
+    drop(null);
+  });
+  // Enter opens the first one found.
+  $("writing").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || !(e.target as HTMLElement).matches("input[type=search]") || !app.openWriting || !query(app.openWriting)) return;
+    box(app.openWriting, ".writing-list").querySelector<HTMLElement>("li button")?.click();
+  });
   $("writing").addEventListener("submit", (e) => {
     e.preventDefault();
     void onSubmit(e.target as HTMLFormElement);
@@ -62,8 +84,6 @@ export function initWriting(): void {
     (e) => {
       const d = e.target as HTMLDetailsElement;
       if (d.dataset.folder === undefined || query("notes")) return;
-      // Months opened to show their day close again when leaving them.
-      if (d.open && d.dataset.auto !== undefined && app.openWriting === "dailies") return;
       d.open ? openFolders.add(d.dataset.folder) : openFolders.delete(d.dataset.folder);
       localStorage.setItem(FOLDERS_KEY, JSON.stringify([...openFolders]));
     },
@@ -85,6 +105,12 @@ export function initWriting(): void {
 const box = (tab: Tab, sel: string) => $("writing").querySelector<HTMLElement>(`[data-tab="${tab}"] ${sel}`)!;
 const query = (tab: Tab) => ($("writing").querySelector<HTMLInputElement>(`[data-tab="${tab}"] input[type=search]`)?.value ?? "").trim();
 /** On a phone: show the note, or the list. */
+function alone(on: boolean): void {
+  $("writing").querySelector('[data-tab="notes"]')!.classList.toggle("alone", on);
+  if (on === app.dailyTab) return;
+  app.dailyTab = on;
+  app.navChanged();
+}
 const reading = (tab: Tab, on: boolean) => $("writing").querySelector(`[data-tab="${tab}"]`)!.classList.toggle("reading", on);
 
 function showWriting(tab: Tab | null, day?: string): void {
@@ -102,10 +128,10 @@ function showWriting(tab: Tab | null, day?: string): void {
   render();
   window.scrollTo({ top: 0 });
   if (tab === "dailies") {
-    if (day) void daily.open(day);
-    else daily.start();
-    reading(tab, !!day);
-  }
+    drop(null);
+    if (day) void openDay(day);
+    else void saved.then(() => app.openWriting === "dailies" && daily.start());
+  } else alone(false);
   void refreshPages();
 }
 
@@ -113,7 +139,7 @@ function showWriting(tab: Tab | null, day?: string): void {
 export async function refreshPages(): Promise<void> {
   if (!online()) return;
   await syncPages()
-    .then(() => tabs.prune("note", freeNotes()))
+    .then(() => tabs.prune("note", [...freeNotes(), ...dailyFiles()]))
     .catch(() => undefined);
 }
 
@@ -169,13 +195,33 @@ function tree(all: string[], folder: string, shown: (folder: string) => boolean,
 
 const shortDay = (d: string, year = false) => new Date(utc(d)).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: year ? "numeric" : undefined, timeZone: "UTC" });
 
+const monthText = (d: string) => new Date(utc(`${d.slice(0, 7)}-01`)).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+
+function drop(what: typeof dropped): void {
+  dropped = what;
+  if (what === "calendar") month = (daily.day ?? localDay()).slice(0, 7);
+  $("writing").querySelector("[data-calendar]")!.setAttribute("aria-expanded", String(what === "calendar"));
+  if (app.openWriting === "dailies") renderList();
+}
+
+/** What is dropped down under the search field. Nothing otherwise: the note has all the room. */
 function dailiesHtml(): string {
   const all = dailies();
+  if (dropped === "calendar") return calendarHtml(all);
   const q = query("dailies");
-  if (q) {
-    const hits = searchPages(all.values(), q).sort((a, b) => dayOf(nameOf(b.path))!.localeCompare(dayOf(nameOf(a.path))!));
-    return hits.length ? `<ul>${hits.slice(0, MANY).map((h) => row(h.path, nameOf(h.path), h.snippet, false)).join("")}</ul>${more(hits.length)}` : `<p class="muted">No daily note has these words.</p>`;
-  }
+  if (!dropped || !q) return "";
+  const hits = searchDailies(q);
+  const typed = dayTyped(q);
+  // Any day can be opened by typing it, written or not.
+  const blank = typed && !all.has(typed) ? `<ul><li><button data-day="${typed}"><span class="title">${esc(shortDay(typed, true))}</span><span class="muted">Nothing written. Click to write.</span></button></li></ul>` : "";
+  // Files whose name isn't a day.
+  const known = new Set(all.values());
+  const others = searchPages(dailyFiles().filter((p) => !known.has(p)), q);
+  const rows = [...hits.map((h) => row(h.path, shortDay(h.day, true), h.snippet, h.day === daily.day)), ...others.map((h) => row(h.path, nameOf(h.path), h.snippet, false))];
+  return blank + (rows.length ? `<ul>${rows.slice(0, MANY).join("")}</ul>${more(rows.length)}` : blank ? "" : `<p class="muted">No daily note has this date or these words.</p>`);
+}
+
+function calendarHtml(all: Map<string, string>): string {
   const first = utc(`${month}-01`);
   const blank = (new Date(first).getUTCDay() + 6) % 7;
   const [y, m] = month.split("-").map(Number);
@@ -186,19 +232,11 @@ function dailiesHtml(): string {
     const has = all.has(d);
     return `<button data-day="${d}" class="${has ? "has" : ""} ${d === today ? "today" : ""}" ${d === daily.day ? 'aria-current="date"' : ""} aria-label="${esc(dayText(d))}${has ? ", written" : ""}">${i + 1}</button>`;
   }).join("");
-  const files = dailyFiles();
-  const folders = new Set([...all].filter(([d]) => d.startsWith(month)).map(([, path]) => `${folderOf(path)}/`));
-  const shown = (folder: string) => [...folders].some((f) => f.startsWith(`${folder}/`));
-  const item = (path: string) => row(path, nameOf(path), firstWords(path), !!daily.day && path === all.get(daily.day));
-  // Only what couldn't be moved is still in the old folder.
-  const old = files.filter((p) => !p.startsWith(`${DAILIES_FOLDER}/`)).sort(byName);
   return `
     <div class="month-head"><button class="small ghost" data-month="-1" aria-label="Previous month">‹</button>
-      <b>${esc(new Date(first).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" }))}</b>
+      <b>${esc(monthText(month))}</b>
       <button class="small ghost" data-month="1" aria-label="Next month">›</button></div>
-    <div class="month">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}${"<i></i>".repeat(blank)}${cells}</div>
-    ${files.length ? tree(files, DAILIES_FOLDER, shown, item) : `<p class="muted">Nothing written yet.</p>`}
-    ${old.length ? `<h3>Still in the old folder, Daily</h3><ul>${old.map(item).join("")}</ul>` : ""}`;
+    <div class="month">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}${"<i></i>".repeat(blank)}${cells}</div>`;
 }
 
 const more = (n: number) => (n > MANY ? `<p class="muted">Showing the first ${MANY} of ${n}. Add a word to find fewer.</p>` : "");
@@ -229,21 +267,43 @@ const nameForm = (label: string, value: string) => `<form class="row"><input val
 /** Where the notes shown before were left, and whether they were being written. */
 const left = new Map<string, { top: number; editing: boolean }>();
 
+/** The last note left is saved: only then can it be read again in Dailies. */
+let saved: Promise<void> = Promise.resolve();
+
 function closePage(): Promise<void> {
   if (page.path) left.set(page.path, page.position());
-  return page.close();
+  return (saved = page.close());
 }
 
-/** Open a note in its tab. `replace` uses the present one. */
-async function openPage(path: string, { write = false, replace = false } = {}): Promise<void> {
+async function openDay(day: string): Promise<void> {
+  drop(null);
+  await saved;
+  if (app.openWriting === "dailies") await daily.open(day);
+}
+
+const dayOfPath = (path: string) => (freeNotes().includes(path) ? null : dayOf(nameOf(path)));
+
+/** Give a daily a tab of its own, like a note, to have several open. */
+async function openInTab(day: string): Promise<void> {
+  drop(null);
+  const path = await dailyPath(day);
+  await showNote(path);
+}
+
+/** Open a note in its tab. */
+async function openPage(path: string, { write = false } = {}): Promise<void> {
   form = null;
   problem = "";
-  tabs.opened(tabs.fileTab("note", path), replace);
+  const day = dayOfPath(path);
+  const name = day ? shortDay(day, true) : nameOf(path);
+  tabs.opened({ ...tabs.fileTab("note", path), title: name });
+  // A daily isn't in the list of notes.
+  alone(!!day);
   reading("notes", true);
   if (path === page.path) return render();
   void closePage();
   const was = left.get(path);
-  const opened = page.openPath(path, nameOf(path), write || was?.editing);
+  const opened = page.openPath(path, day ? dayText(day) : name, write || was?.editing);
   render();
   await opened;
   if (page.path !== path) return;
@@ -253,6 +313,8 @@ async function openPage(path: string, { write = false, replace = false } = {}): 
 
 /** Show the note of a tab. */
 async function showNote(path: string): Promise<void> {
+  // It may be open in Dailies too.
+  if (path === daily.path) await daily.flush();
   goTo("notes");
   await openPage(path);
 }
@@ -261,6 +323,7 @@ async function showNote(path: string): Promise<void> {
 function leaveNote(): void {
   if (!page.path) return;
   void closePage();
+  alone(false);
   reading("notes", false);
   render();
 }
@@ -356,8 +419,7 @@ function openLink(target: string, from: string): void {
   document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => d.querySelector<HTMLElement>("[data-close]")?.click());
   if (day) {
     goTo("dailies");
-    reading("dailies", true);
-    void daily.open(day);
+    void openDay(day);
   } else {
     goTo("notes");
     try {
@@ -378,21 +440,19 @@ async function openSketch(path: string): Promise<void> {
 }
 
 /** Open a file of the two tabs, where it belongs. */
-export async function openFound(path: string, replace = false): Promise<void> {
+export async function openFound(path: string): Promise<void> {
   if (isPaperNote(path)) return openPaper(path);
   if (isDrawing(path)) return openSketch(path);
   const day = [...dailies()].find(([, p]) => p === path)?.[0];
   goTo(day ? "dailies" : "notes");
-  if (!day) return openPage(path, { replace });
-  reading("dailies", true);
-  await daily.open(day);
+  if (!day) return openPage(path);
+  await openDay(day);
 }
 
 /** Open the note of a day, ready to write. */
 export async function openDaily(day: string): Promise<void> {
   goTo("dailies");
-  reading("dailies", true);
-  await daily.open(day);
+  await openDay(day);
   daily.focus();
 }
 
@@ -440,7 +500,7 @@ async function openFile(target: string, from: string): Promise<void> {
 // ---------- Clicks ----------
 
 async function onClick(e: Event): Promise<void> {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-today], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back], [data-project]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-today], [data-calendar], [data-own-tab], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back], [data-project]");
   if (!el || !app.openWriting) return;
   const d = el.dataset;
   if (d.project) return app.showProject(d.project);
@@ -448,15 +508,18 @@ async function onClick(e: Event): Promise<void> {
   if (d.today !== undefined || d.day) {
     return openDaily(d.day ?? localDay());
   }
+  if (d.calendar !== undefined) return drop(dropped === "calendar" ? null : "calendar");
+  if (d.ownTab !== undefined) return void (daily.day && openInTab(daily.day));
   if (d.month) {
     const [y, m] = month.split("-").map(Number);
     month = new Date(Date.UTC(y, m - 1 + Number(d.month), 1)).toISOString().slice(0, 7);
     return renderList();
   }
   if (d.path) {
-    // From the list, a note takes the place of the one in this tab. With ⌘ or Ctrl it gets its own.
     const { metaKey, ctrlKey } = e as MouseEvent;
-    return openFound(d.path, !!el.closest("aside") && tabs.activeTab()?.kind === "note" && !metaKey && !ctrlKey);
+    const day = dayOfPath(d.path);
+    if (day && (metaKey || ctrlKey)) return openInTab(day);
+    return openFound(d.path);
   }
   if (d.newDrawing !== undefined) {
     const { newDrawingPath } = await import("../drawing");

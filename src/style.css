@@ -807,11 +807,30 @@ progress::-moz-progress-bar { background: var(--accent); }
 .writing-links h3 { margin: .3rem 0; font: 600 .95rem/1.4 var(--sans); }
 .writing-links ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; max-height: 5rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .writing-back { display: none; }
+.writing-head [data-calendar] { padding: .3rem .45rem; line-height: 0; }
+.writing-head [data-calendar] .icon { width: 1.1rem; height: 1.1rem; }
+.writing-head [aria-expanded=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* Dailies: only the note. What is searched, or the calendar, drops down over it. */
+.writing[data-tab=dailies] { --row: 3.2rem; display: block; }
+.writing[data-tab=dailies] > aside { position: relative; z-index: 1; display: flex; flex-direction: row; align-items: center; gap: .8rem; height: var(--row); padding-bottom: .7rem; }
+.writing[data-tab=dailies] .writing-head { display: contents; }
+.writing[data-tab=dailies] .writing-head .row { order: 1; margin-left: auto; }
+.writing[data-tab=dailies] > aside input { flex: 0 1 26rem; min-width: 0; margin: 0; }
+.writing[data-tab=dailies] .writing-list { position: absolute; top: 100%; right: 0; left: 0; width: min(34rem, 100%); max-height: min(28rem, 60dvh); margin: -.4rem 0 0; padding: .5rem;
+  background: var(--surface); border: 1px solid var(--control); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+.writing[data-tab=dailies] .writing-list:empty { display: none; }
+.writing[data-tab=dailies] .writing-list:has(.month) { left: auto; width: min(19rem, 100%); }
+.writing[data-tab=dailies] .writing-list li button:hover { background: var(--page); }
+.writing[data-tab=dailies] > section { display: flex; height: calc(var(--tall) - var(--row)); }
+.writing[data-tab=dailies] .writing-back { display: none; }
+/* The tab of a daily: there is no list to choose from. */
+.writing.alone { grid-template-columns: minmax(0, 1fr); }
+.writing.alone > aside, .writing.alone .writing-back, .writing.alone [data-rename] { display: none; }
 @media (max-width: 760px) {
   .writing { display: block; --tall: calc(100dvh - 2rem - var(--strip)); }
   .writing > aside { height: auto; }
   .writing-list { overflow: visible; }
-  .writing:not(.reading) > section, .writing.reading > aside { display: none; }
+  .writing[data-tab=notes]:not(.reading) > section, .writing[data-tab=notes].reading > aside { display: none; }
   .writing-back { display: block; align-self: flex-start; margin-bottom: .5rem; }
   .month button { aspect-ratio: auto; height: 2.5rem; }
 }
@@ -929,6 +948,7 @@ img.drawing { cursor: pointer; }
 #open-tabs li, #tabs-menu li { display: flex; align-items: center; min-width: 0; color: var(--muted); }
 #open-tabs li:hover { color: var(--text); }
 #open-tabs li button, #tabs-menu li button { height: 100%; border: none; background: none; color: inherit; font-size: .88rem; }
+#open-tabs button { border-radius: 1rem; }
 #open-tabs button:focus-visible { outline-offset: -3px; }
 #open-tabs [data-tab], #tabs-menu [data-tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: 0 .1rem 0 .6rem; text-align: left; }
 #open-tabs [data-tab] span, #tabs-menu [data-tab] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -941,9 +961,11 @@ img.drawing { cursor: pointer; }
 #open-tabs .places li:first-child { flex: none; max-width: 9.2rem; }
 #open-tabs .places li:first-child [data-tab] { padding-right: .7rem; }
 #open-tabs .places li.on { background: var(--accent-soft); color: var(--accent); }
-#open-tabs .docs { flex: 1 1 0; height: 100%; margin-left: .6rem; border-left: 1px solid var(--control); }
-#open-tabs .docs li { flex: 0 1 15rem; border-right: 1px solid var(--line); }
-#open-tabs .docs li.on { background: var(--surface); color: var(--text); box-shadow: inset 0 3px var(--accent); }
+#open-tabs .docs { flex: 1 1 0; align-items: center; gap: .3rem; margin-left: .6rem; }
+#open-tabs .docs::before { content: ""; flex: none; width: 1px; height: 1.5rem; margin-right: .3rem; background: var(--control); }
+#open-tabs .docs li { flex: 0 1 14rem; height: 2.1rem; border: 1px solid transparent; border-radius: 1.05rem; padding: 0 .15rem; }
+#open-tabs .docs li:not(.on):hover, #open-tabs .places li:not(.on):hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+#open-tabs .docs li.on { background: var(--surface); border-color: var(--line); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 #tabs-more { flex: none; display: flex; align-items: center; gap: .3rem; height: 2rem; margin-left: .4rem; padding: 0 .5rem; border-color: transparent; color: var(--muted); font-size: .85rem; }
 #tabs-more i { width: .8rem; height: .8rem; background: var(--chevron) no-repeat center / .7rem; }
 #tabs-menu { position: fixed; inset: auto; width: min(330px, calc(100vw - 16px)); max-height: 75dvh; margin: 0; padding: .4rem .6rem .7rem; overflow: auto;
@@ -957,7 +979,7 @@ img.drawing { cursor: pointer; }
 @media (max-width: 600px) {
   /* The page keeps its icon only while something else is shown. */
   #open-tabs .places li:first-child:not(.on) span { display: none; }
-  #open-tabs .docs li { flex: 1 1 0; border-right: none; }
+  #open-tabs .docs li { flex: 1 1 0; }
 }
 /* Looking at a PDF of Scratch isn't a tab: it covers them until it is closed. */
 #viewer.preview { inset: 0; z-index: 22; }
