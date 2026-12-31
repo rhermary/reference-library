@@ -22,6 +22,7 @@ import { openAdd } from "./views/add";
 import { initReviews } from "./views/reviews";
 import { initScreening, screeningChanged } from "./views/screening";
 import { initToday, renderToday } from "./views/today";
+import { initWriting, refreshPages } from "./views/writing";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
@@ -365,6 +366,7 @@ initTopics();
 initCalendar();
 initReviews();
 initToday();
+initWriting();
 initScreening();
 
 app.refresh = () => {
@@ -390,7 +392,8 @@ function showLibrary() {
   if (online())
     void syncNotes()
       .then(() => app.refresh())
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .then(refreshPages);
 }
 
 // ---------- Working in a folder on this computer ----------

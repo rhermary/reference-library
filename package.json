@@ -14,16 +14,22 @@
     "@codemirror/commands": "^6.11.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
+    "@excalidraw/excalidraw": "^0.18.1",
     "@fontsource-variable/ibm-plex-sans": "^6.0.2",
     "@fontsource/ibm-plex-serif": "^6.0.2",
     "dompurify": "^3.5.2",
     "idb-keyval": "^6.3.0",
+    "lz-string": "^1.5.0",
     "marked": "^18.4.2",
     "pdfjs-dist": "^6.5.438",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "sql.js": "^1.17.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@types/sql.js": "^1.16.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"

@@ -1,4 +1,4 @@
-// Main sidebar: Today, Library, Inbox (with the topics of _Scratch) and Reviews and dates, then the
+// Main sidebar: Today, Library, Inbox (with the topics of _Scratch), Dailies, Notes and Reviews and dates, then the
 // projects, each with its mind maps under it, and the tools and settings at the bottom.
 // On a phone the main pages are also tabs at the bottom of the screen.
 
@@ -53,7 +53,7 @@ export function closeDrawer(): void {
 export const allMaps = (): ListedMap[] => maps;
 const mapsOf = (project: string) => maps.filter((m) => sameFolder(m.folder, project));
 
-export type Page = "today" | "library" | "inbox" | "reviews" | "calendar";
+export type Page = "today" | "library" | "inbox" | "dailies" | "notes" | "reviews" | "calendar";
 
 /** Show one of the main pages, in place of whatever is open. */
 export function go(page: Page): void {
@@ -64,6 +64,7 @@ export function go(page: Page): void {
   app.showTopic(null);
   if (page === "today") app.showToday(true);
   if (page === "calendar") app.showCalendar(true);
+  if (page === "dailies" || page === "notes") app.showWriting(page);
   if (page === "library") {
     setProject(null);
     window.scrollTo({ top: 0 });
@@ -181,9 +182,9 @@ export function renderNav(): void {
   if ($("library").hidden) return;
   const projects = lib().projects();
   /** Something else than the list of papers is shown. */
-  const elsewhere = app.openToday || app.openTopic !== null || app.openReviews || app.calendarOpen;
+  const elsewhere = app.openToday || app.openTopic !== null || app.openReviews || app.calendarOpen || app.openWriting !== null;
   const onMap = app.openMapPath !== null || elsewhere;
-  const page: Page | null = app.openMapPath !== null ? null : app.openToday ? "today" : app.openTopic === "" ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere && !filters.project ? "library" : null;
+  const page: Page | null = app.openMapPath !== null ? null : app.openWriting ?? (app.openToday ? "today" : app.openTopic === "" ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere && !filters.project ? "library" : null);
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
   document.body.classList.toggle("on-map", app.openMapPath !== null);
@@ -210,6 +211,7 @@ export function renderNav(): void {
           .join("")}</ul></li>`
           : ""
       }
+      ${canMap ? `<li>${pageButton("dailies", page === "dailies", "dailies", "Dailies")}</li><li>${pageButton("notes", page === "notes", "notes", "Notes")}</li>` : ""}
       <li>${pageButton(datesPage, dates, "reviews", "Reviews and dates", String(toReview || ""), canMap ? "data-reviews" : "")}</li>
     </ul>
     <div class="nav-head" id="nav-projects"><h2>Projects</h2><button class="plus" data-new-project title="New project" aria-label="New project">+</button></div>
@@ -247,6 +249,7 @@ export function renderNav(): void {
   $("tabs").innerHTML =
     tab('data-go="today"', page === "today", "today", "Today") +
     tab('data-go="library"', page === "library", "library", "Library") +
+    (canMap ? tab('data-go="dailies"', page === "dailies", "dailies", "Dailies") + tab('data-go="notes"', page === "notes", "notes", "Notes") : "") +
     tab("data-projects", app.openMapPath !== null || (!elsewhere && !!filters.project), "project", "Projects") +
     tab(`data-go="${datesPage}"`, dates, "reviews", "Reviews");
 

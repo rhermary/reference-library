@@ -29,6 +29,10 @@ export const app = {
   openToday: false,
   showToday: (_on: boolean) => {},
   todayChanged: () => {},
+  /** Which of the Dailies and Notes tabs is shown, how to show or leave them, and how to open a note by a link to it (set by writing). */
+  openWriting: null as "dailies" | "notes" | null,
+  showWriting: (_tab: "dailies" | "notes" | null) => {},
+  openNote: (_target: string, _from: string) => {},
   /** Draw the main sidebar again, and read the list of maps again (set by nav). */
   navChanged: () => {},
   mapsChanged: async (): Promise<void> => {},
