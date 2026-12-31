@@ -8,6 +8,7 @@
 //   article_projects which papers belong to which projects (many-to-many)
 //   venues           short and long names of venues
 //   venue_aliases    former names of a venue, so that papers recorded under them follow
+//   venue_dates      deadlines and conference dates entered in the app, for the calendar
 //   citekey_renames  citekeys changed by tools/unique_citekeys.py
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
@@ -77,6 +78,18 @@ export interface NewArticle {
   read: number;
 }
 
+/** Dates of a venue entered in the app. Days are YYYY-MM-DD, "" when not known. */
+export interface OwnDates {
+  venue: string;
+  year: number;
+  abstract: string;
+  paper: string;
+  start: string;
+  end: string;
+  place: string;
+  link: string;
+}
+
 /**
  * A change made in the app. Changes are saved as a list in their own small file
  * and re-applied on top of the reference database every time it is opened, so
@@ -97,6 +110,8 @@ export type Change =
   | { kind: "pdfs"; items: { citekey: string; title: string; path: string; source?: string; detail?: string }[]; date: string }
   /** Add a venue, or give it another short or long name. Renaming to the name of another venue merges them. */
   | { kind: "venue"; short: string; name: string; was?: string }
+  /** The dates of a venue in one year. Without any date, the ones entered before are removed. */
+  | ({ kind: "venue-dates" } & OwnDates)
   | { kind: "project"; name: string }
   | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
 
@@ -197,6 +212,9 @@ export class Library {
         old TEXT, title TEXT, new TEXT, PRIMARY KEY(old, title));
       CREATE TABLE IF NOT EXISTS venues(short TEXT PRIMARY KEY, name TEXT);
       CREATE TABLE IF NOT EXISTS venue_aliases(alias TEXT PRIMARY KEY, short TEXT);
+      CREATE TABLE IF NOT EXISTS venue_dates(
+        venue TEXT, year INTEGER, abstract TEXT, paper TEXT, start TEXT, end TEXT, place TEXT, link TEXT,
+        PRIMARY KEY(venue, year));
     `);
     for (const [short, name] of Object.entries(LONG_NAMES)) {
       // Not one that was renamed to something else.
@@ -233,6 +251,19 @@ export class Library {
     return [...list.values()].sort((a, b) => b.count - a.count || a.short.localeCompare(b.short));
   }
 
+  /** Dates of venues entered in the app. */
+  venueDates(): OwnDates[] {
+    return this.rows<OwnDates>("SELECT venue, year, abstract, paper, start, end, place, link FROM venue_dates");
+  }
+
+  private setVenueDates(d: OwnDates): void {
+    this.db.run("DELETE FROM venue_dates WHERE venue = ? AND year = ?", [d.venue, d.year]);
+    if (!d.abstract && !d.paper && !d.start) return;
+    this.db.run("INSERT INTO venue_dates (venue, year, abstract, paper, start, end, place, link) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+      d.venue, d.year, d.abstract, d.paper, d.start, d.end, d.place, d.link,
+    ]);
+  }
+
   /** Folders holding the papers' PDFs, e.g. "PDFs/CVPR-2024", with how many are in each (letters included). */
   pdfFolders(root: string): Facet[] {
     const count = new Map<string, number>();
@@ -260,6 +291,7 @@ export class Library {
       this.db.run("UPDATE venue_aliases SET short = ? WHERE short = ?", [short, was]);
       this.db.run("INSERT OR REPLACE INTO venue_aliases (alias, short) VALUES (?, ?)", [was.toLowerCase(), short]);
       this.db.run("DELETE FROM venues WHERE short = ?", [was]);
+      this.db.run("UPDATE OR REPLACE venue_dates SET venue = ? WHERE venue = ?", [short, was]);
     }
     this.db.run("INSERT OR REPLACE INTO venues (short, name) VALUES (?, ?)", [short, name]);
     this.syncVenues();
@@ -615,6 +647,9 @@ export class Library {
         break;
       case "venue":
         this.setVenue(change);
+        break;
+      case "venue-dates":
+        this.setVenueDates(change);
         break;
       case "project":
         this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.name]);

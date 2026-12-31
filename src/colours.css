@@ -24,6 +24,7 @@
   --pdf-submission: #6B4BA8;
   --pdf-tocheck: #0072B5;
   --pdf-unknown: #5C7080;
+  --cal-abstract: #DDD3F5; --cal-paper: #F9C9C4; --cal-conference: #C5E6FA; --cal-text: #0E2433; /* Calendar */
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -50,5 +51,6 @@
     --pdf-submission: #C6B4F5;
     --pdf-tocheck: #43C9ED;
     --pdf-unknown: #8EA2B2;
+    --cal-abstract: #4B3C78; --cal-paper: #7A2F2B; --cal-conference: #1D5375; --cal-text: #F2F6F9; /* Calendar */
   }
 }

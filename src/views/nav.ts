@@ -53,7 +53,7 @@ export async function loadMaps(): Promise<void> {
 }
 
 function onClick(e: Event) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all], [data-topic], [data-new-topic]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all], [data-topic], [data-new-topic], [data-calendar]");
   if (!el) return;
   const { project, map, newMap, topic } = el.dataset;
   if (el.dataset.newTopic !== undefined) {
@@ -65,6 +65,13 @@ function onClick(e: Event) {
     return;
   }
   addingTopic = false;
+  if (el.dataset.calendar !== undefined) {
+    void app.closeMap();
+    closeDrawer();
+    app.showTopic(null);
+    app.showCalendar(true);
+    return;
+  }
   if (topic !== undefined) {
     void app.closeMap();
     closeDrawer();
@@ -138,7 +145,7 @@ export function renderNav(): void {
   if ($("library").hidden) return;
   const projects = lib().projects();
   /** Something else than the list of papers is shown. */
-  const onMap = app.openMapPath !== null || app.openTopic !== null;
+  const onMap = app.openMapPath !== null || app.openTopic !== null || app.calendarOpen;
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
   // Keep a name being typed when the sidebar is drawn again.
@@ -182,7 +189,8 @@ export function renderNav(): void {
         : ""
     }
     <div class="nav-head"><h2>Library</h2></div>
-    <ul><li><button data-all class="${!onMap && !filters.project ? "on" : ""}"><span>All papers</span><span class="n">${lib().total().toLocaleString()}</span></button></li></ul>`;
+    <ul><li><button data-all class="${!onMap && !filters.project ? "on" : ""}"><span>All papers</span><span class="n">${lib().total().toLocaleString()}</span></button></li>
+      <li><button data-calendar class="${app.openMapPath === null && app.calendarOpen ? "on" : ""}"><span>Calendar</span></button></li></ul>`;
 
   const input = $("nav-tree").querySelector<HTMLInputElement>("form input");
   if (input && typed) input.value = typed;

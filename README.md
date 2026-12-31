@@ -39,6 +39,16 @@ papers recorded under the old name follow. Then run Organise PDFs, since the sho
 The changes are in `database.changes.json`, and `merge_changes.py` puts them in the database's `venues` and `venue_aliases` tables.
 The names to start with are in `shared/venues.json`.
 
+## Calendar of venues
+
+**Calendar**, under Library in the sidebar, shows the submission deadlines and dates of the conferences you have papers from,
+or of every conference in the list. Press a day to see what is on it. A deadline is on the day the conference announces;
+the list below also gives it in your time.
+
+The dates come from [ccf-deadlines](https://github.com/ccfddl/ccf-deadlines), kept by volunteers. The app downloads the whole list
+at most twice a day and keeps it for offline use; nothing about your library is sent. **Add dates** adds what is missing and
+**Correct the dates** replaces what is wrong. Yours are saved in `database.changes.json` (table `venue_dates`).
+
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can

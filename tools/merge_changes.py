@@ -125,6 +125,13 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
         db.execute("DELETE FROM highlights WHERE id = ?", (c["id"],))
     elif kind == "venue":
         set_venue(db, c)
+    elif kind == "venue-dates":
+        db.execute("DELETE FROM venue_dates WHERE venue = ? AND year = ?", (c["venue"], c["year"]))
+        if c["abstract"] or c["paper"] or c["start"]:
+            db.execute(
+                "INSERT INTO venue_dates (venue, year, abstract, paper, start, end, place, link) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                tuple(c[k] for k in ("venue", "year", "abstract", "paper", "start", "end", "place", "link")),
+            )
     elif kind == "project":
         db.execute("INSERT OR IGNORE INTO projects (name) VALUES (?)", (c["name"],))
     elif kind == "assign":
