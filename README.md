@@ -31,6 +31,9 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 **Edit** on a paper changes its venue and year; **Find the venue** looks them up. The PDF then moves to the matching folder.
 The citekey stays the same, so citations keep working. To find papers to correct, pick an odd name under Venues in the filters.
 
+**Tools > Check PDFs** reads page 1 of every PDF in a folder and lists the ones that show another paper than their citekey's.
+It changes nothing. Results are remembered on the device, so a check can be stopped and continued.
+
 **Tools > Venues** lists every venue with its short and long name. Rename one, or merge two by giving them the same short name;
 papers recorded under the old name follow. Then run Organise PDFs, since the short name names the folder.
 The changes are in `database.changes.json`, and `merge_changes.py` puts them in the database's `venues` and `venue_aliases` tables.

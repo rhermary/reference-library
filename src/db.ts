@@ -233,6 +233,17 @@ export class Library {
     return [...list.values()].sort((a, b) => b.count - a.count || a.short.localeCompare(b.short));
   }
 
+  /** Folders holding the papers' PDFs, e.g. "PDFs/CVPR-2024", with how many are in each (letters included). */
+  pdfFolders(root: string): Facet[] {
+    const count = new Map<string, number>();
+    for (const { path } of this.rows<{ path: string }>("SELECT path FROM pdf_files WHERE path IS NOT NULL")) {
+      if (!path.startsWith(`${root}/`)) continue;
+      const name = path.slice(root.length + 1).split("/");
+      if (name.length > 1) count.set(`${root}/${name[0]}`, (count.get(`${root}/${name[0]}`) ?? 0) + 1);
+    }
+    return [...count].map(([value, n]) => ({ value, count: n })).sort((a, b) => a.value.localeCompare(b.value));
+  }
+
   /** How many papers have a PDF recorded under this venue. */
   venuePdfs(short: string): number {
     return Number(
