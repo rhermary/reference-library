@@ -31,6 +31,11 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 **Edit** on a paper changes its venue and year; **Find the venue** looks them up. The PDF then moves to the matching folder.
 The citekey stays the same, so citations keep working. To find papers to correct, pick an odd name under Venues in the filters.
 
+**Tools > Venues** lists every venue with its short and long name. Rename one, or merge two by giving them the same short name;
+papers recorded under the old name follow. Then run Organise PDFs, since the short name names the folder.
+The changes are in `database.changes.json`, and `merge_changes.py` puts them in the database's `venues` and `venue_aliases` tables.
+The names to start with are in `shared/venues.json`.
+
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can

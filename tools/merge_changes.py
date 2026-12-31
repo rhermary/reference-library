@@ -24,13 +24,14 @@ from datetime import datetime
 from pathlib import Path
 
 import unique_citekeys
-from organise_pdfs import ensure_schema as ensure_pdf_schema
+from organise_pdfs import ensure_schema as ensure_pdf_schema, ensure_venues, set_venue
 
 
 def ensure_schema(db: sqlite3.Connection) -> None:
     """Same tables as ensureSchema() in src/db.ts."""
     ensure_pdf_schema(db)
     unique_citekeys.ensure_table(db)
+    ensure_venues(db)
     db.execute("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL)")
     db.execute(
         "CREATE TABLE IF NOT EXISTS article_projects(citekey TEXT, title TEXT, "
@@ -122,6 +123,8 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
                 db.execute(f"UPDATE highlights SET {col} = ? WHERE id = ?", (c[col], c["id"]))
     elif kind == "highlight-delete":
         db.execute("DELETE FROM highlights WHERE id = ?", (c["id"],))
+    elif kind == "venue":
+        set_venue(db, c)
     elif kind == "project":
         db.execute("INSERT OR IGNORE INTO projects (name) VALUES (?)", (c["name"],))
     elif kind == "assign":

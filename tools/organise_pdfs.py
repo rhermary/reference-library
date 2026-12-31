@@ -73,14 +73,49 @@ OFFICIAL = [(re.compile(p, _flags(f)), label) for p, f, label in _src["official"
 SUBMISSION = [(re.compile(p, _flags(f)), label) for p, f, label in _src["submission"]]
 
 
+# Names changed or added in the app (Tools > Venues): any name in lower case -> the short name now.
+KNOWN_VENUES: dict[str, str] = {}
+
+
+def ensure_venues(db: sqlite3.Connection) -> None:
+    """Same tables and first long names as ensureSchema() in src/db.ts."""
+    db.execute("CREATE TABLE IF NOT EXISTS venues(short TEXT PRIMARY KEY, name TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS venue_aliases(alias TEXT PRIMARY KEY, short TEXT)")
+    for short, name in json.loads((SHARED / "venues.json").read_text(encoding="utf-8"))["names"].items():
+        db.execute(
+            "INSERT OR IGNORE INTO venues SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM venue_aliases WHERE alias = ?)",
+            (short, name, short.lower()),
+        )
+
+
+def set_venue(db: sqlite3.Connection, c: dict) -> None:
+    """Same as setVenue() in src/db.ts."""
+    short, was = c["short"], c.get("was")
+    db.execute("DELETE FROM venue_aliases WHERE alias = ?", (short.lower(),))
+    if was and was != short:
+        db.execute("UPDATE venue_aliases SET short = ? WHERE short = ?", (short, was))
+        db.execute("INSERT OR REPLACE INTO venue_aliases (alias, short) VALUES (?, ?)", (was.lower(), short))
+        db.execute("DELETE FROM venues WHERE short = ?", (was,))
+    db.execute("INSERT OR REPLACE INTO venues (short, name) VALUES (?, ?)", (short, c["name"]))
+
+
+def load_venues(db: sqlite3.Connection) -> None:
+    """Same as syncVenues() in src/db.ts."""
+    venues = db.execute("SELECT short, name FROM venues").fetchall()
+    KNOWN_VENUES.clear()
+    KNOWN_VENUES.update({name.lower(): short for short, name in venues if name})
+    KNOWN_VENUES.update(db.execute("SELECT alias, short FROM venue_aliases").fetchall())
+    KNOWN_VENUES.update({short.lower(): short for short, _ in venues})
+
+
 def short_venue(venue: str | None) -> str:
     v = (venue or "").strip()
     if not v:
         return ""
-    for rx, name in VENUE_RULES:
-        if rx.search(v):
-            return name
-    return v
+    if v.lower() in KNOWN_VENUES:
+        return KNOWN_VENUES[v.lower()]
+    short = next((name for rx, name in VENUE_RULES if rx.search(v)), v)
+    return KNOWN_VENUES.get(short.lower(), short)
 
 
 def is_acronym(v: str) -> bool:
@@ -451,7 +486,21 @@ def main() -> None:
     # Plan on a copy in memory, with the new citekeys already in it.
     preview = sqlite3.connect(":memory:")
     db.backup(preview)
-    renames = unique_citekeys.plan(preview, unique_citekeys.load_changes(args.changes))
+    changes = unique_citekeys.load_changes(args.changes)
+    # Venues and corrected details from the app, so that PDFs go where the app would put them.
+    ensure_venues(preview)
+    renamed = unique_citekeys.renamed(preview)
+    for c in changes:
+        if c["kind"] == "venue":
+            set_venue(preview, c)
+        elif c["kind"] == "details":
+            key = renamed.get((c["citekey"], c["title"]), c["citekey"])
+            preview.execute(
+                "UPDATE articles SET venue = ?, year = ? WHERE citekey = ? AND title = ?",
+                (c["venue"] or None, c["year"] or None, key, c["title"]),
+            )
+    load_venues(preview)
+    renames = unique_citekeys.plan(preview, changes)
     unique_citekeys.apply(preview, renames)
     if renames:
         print(f"{len(renames)} papers share a citekey with another one and get a new one:\n{unique_citekeys.describe(renames)}\n", file=sys.stderr)
@@ -482,7 +531,7 @@ def main() -> None:
             v = short_venue(e.article.venue)
             guessed[v] = (acronym(v), guessed.get(v, ("", 0))[1] + 1)
     if guessed:
-        print("\nNo acronym known for these venues. To change a guess, add a rule to shared/venues.json:", file=sys.stderr)
+        print("\nNo acronym known for these venues. To change a guess, set its short name in the app (Tools > Venues) and pass --changes:", file=sys.stderr)
         for v, (short, n) in sorted(guessed.items()):
             print(f"  {v} -> {short} ({n} PDF{'s' if n > 1 else ''})", file=sys.stderr)
 

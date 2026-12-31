@@ -98,7 +98,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
       <label>Title<input name="title" required value="${esc(c.title)}" /></label>
       <label>Authors (comma-separated)<input name="authors" required value="${esc(c.authors.join(", "))}" /></label>
       <div class="row">
-        <label class="grow">Venue<input name="venue" value="${esc(c.venue)}" placeholder="CVPR, NeurIPS, arXiv…" /></label>
+        <label class="grow">Venue<input name="venue" list="venue-list" value="${esc(c.venue)}" placeholder="CVPR, NeurIPS, arXiv…" /></label>
         <label>Year<input name="year" type="number" required value="${c.year || ""}" /></label>
       </div>
       <p class="muted" id="add-venue" hidden>I don't know the acronym of this venue. It names the PDF folder, so check it:

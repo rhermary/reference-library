@@ -9,6 +9,7 @@ import { currentFolder, foldersSupported, hasAccess, pickFolder, setCurrentFolde
 import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
 import { attachPdf, refilePdf } from "./pdf";
 import { acronym, hasAcronym, shortVenue } from "./venues";
+import { openVenues } from "./views/venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
 import { closeDrawer, initNav, loadMaps } from "./views/nav";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
@@ -74,6 +75,7 @@ $("tools-btn").onclick = () => {
 $("add-btn").onclick = () => openAdd();
 $("organise-btn").onclick = () => void openOrganise();
 $("import-btn").onclick = () => openImport();
+$("venues-btn").onclick = () => openVenues();
 
 $("settings-save").onclick = () => {
   saveSettings({
@@ -208,7 +210,6 @@ function openEditor(li: HTMLElement, a: Article) {
     </div>
     <div class="row"><button class="small ghost" data-act="find-venue">Find the venue</button></div>
     <p class="muted" data-f="venue-msg" hidden></p>
-    <datalist id="venue-list">${lib().venues().map((v) => `<option value="${esc(v.value)}">`).join("")}</datalist>
     <label>Tags (comma-separated)<input data-f="tags" list="tag-list" value="${esc(splitList(a.tags).join(", "))}" /></label>
     <div class="checks">${lib()
       .projects()
