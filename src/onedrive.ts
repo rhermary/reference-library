@@ -331,19 +331,45 @@ export async function listPdfs(onProgress?: (n: number) => void): Promise<FileEn
 /** Files directly inside a folder of the app folder (empty if the folder doesn't exist). */
 export async function listFolder(path: string, depth = 0): Promise<(FileEntry & { lastModified: string })[]> {
   const out: (FileEntry & { lastModified: string })[] = [];
+  const inside: ReturnType<typeof listFolder>[] = [];
   let next: string | undefined = `${itemUrl(path)}/children?$top=999&$select=id,name,file,folder,webUrl,lastModifiedDateTime`;
   try {
     while (next) {
       const page: { value: any[]; "@odata.nextLink"?: string } = await (await graph(next)).json();
       for (const item of page.value) {
         if (item.file) out.push({ id: item.id, name: item.name, path: `${path}/${item.name}`, webUrl: item.webUrl, lastModified: item.lastModifiedDateTime });
-        else if (item.folder && depth > 0) out.push(...(await listFolder(`${path}/${item.name}`, depth - 1)));
+        else if (item.folder && depth > 0) inside.push(listFolder(`${path}/${item.name}`, depth - 1));
       }
       next = page["@odata.nextLink"];
     }
+    for (const files of await Promise.all(inside)) out.push(...files);
   } catch (err) {
     if (String((err as Error).message).includes("(404)")) return [];
     throw err;
   }
   return out;
+}
+
+/** Names of the folders directly inside a folder (empty if it doesn't exist). */
+export async function listFolders(path: string): Promise<string[]> {
+  const out: string[] = [];
+  let next: string | undefined = `${itemUrl(path)}/children?$top=999&$select=name,folder`;
+  try {
+    while (next) {
+      const page: { value: any[]; "@odata.nextLink"?: string } = await (await graph(next)).json();
+      for (const item of page.value) if (item.folder) out.push(item.name);
+      next = page["@odata.nextLink"];
+    }
+  } catch (err) {
+    if (failedWith(err, 404)) return [];
+    throw err;
+  }
+  return out;
+}
+
+/** Create a folder, with its parents. Nothing happens when it exists. */
+export async function createFolder(path: string): Promise<void> {
+  // It may have been removed since we looked it up.
+  folderIds.delete(path);
+  await ensureFolder(path);
 }

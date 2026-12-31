@@ -16,6 +16,7 @@ import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
 import { openAdd } from "./views/add";
+import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
 import { openOrganise } from "./views/organise";
@@ -346,6 +347,7 @@ $("q").oninput = () => {
 initNav();
 initSidebar(renderResults);
 initInbox();
+initTopics();
 
 app.refresh = () => {
   refreshFilters();

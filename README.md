@@ -39,7 +39,7 @@ The names to start with are in `shared/venues.json`.
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can
-deal with them later; **PDFs to add** in the header lists what is waiting, including files you put in that folder yourself.
+deal with them later; **PDFs to add** in the header lists what is waiting, including files you put directly in that folder yourself.
 The app reads each first page (title, arXiv id, DOI), looks in your library, then online. Then, with one click:
 
 - **New paper:** it is added, and the PDF moves to `PDFs/<VENUE>-<YEAR>/<citekey>.pdf`.
@@ -47,6 +47,13 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 - **Already there, with another PDF:** keep both (you choose which one opens; the other stays next to it as
   `<citekey>.<source>.pdf`) or delete the new one. An exact copy is pointed out.
 - **Not sure:** you pick the paper from the suggestions, your library, or an online search.
+
+### Topics
+
+The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. They are listed in the sidebar
+under **Topics to explore**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there.
+On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
+the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
 ## Working in a local folder
 

@@ -1,9 +1,13 @@
 // PDFs waiting to be added to the library. They are stored in PDFs/_Scratch, so
 // they can also be dropped there from Finder or the OneDrive app, and are moved to
 // PDFs/<VENUE>-<YEAR>/<citekey>.pdf once their paper is known.
+//
+// Folders in _Scratch are topics: PDFs kept together because they might be useful.
+// They stay there until the user adds them. The paper then gets the topic as a tag,
+// so it is still listed under the topic after its PDF has moved.
 
-import { commit, pdfRoot, today } from "./app";
-import type { Article } from "./db";
+import { commit, lib, pdfRoot, today } from "./app";
+import { splitList, type Article } from "./db";
 import * as drive from "./drive";
 import { pdfPathFor, sourceToCheck } from "./pdf";
 import { classifyPdf, type PdfSource } from "./pdfsource";
@@ -11,6 +15,38 @@ import { classifyPdf, type PdfSource } from "./pdfsource";
 export type ScratchFile = Awaited<ReturnType<typeof drive.listFolder>>[number];
 
 export const scratchFolder = () => `${pdfRoot()}/_Scratch`;
+
+/** The topic a waiting PDF is in, "" when it is directly in _Scratch. */
+export function topicOf(path: string): string {
+  const inside = path.slice(scratchFolder().length + 1);
+  return inside.includes("/") ? inside.slice(0, inside.indexOf("/")) : "";
+}
+
+const topicFolder = (topic: string) => (topic ? `${scratchFolder()}/${topic}` : scratchFolder());
+
+/** Characters OneDrive refuses in names. */
+const cleanName = (name: string) => name.replace(/["*:<>?/\\|]+/g, " ").replace(/^[\s.~]+|[\s.]+$/g, "");
+
+export const listTopics = () => drive.listFolders(scratchFolder());
+
+/** Make a folder for a topic. Returns its name, which may differ from what was typed. */
+export async function createTopic(name: string): Promise<string> {
+  const topic = cleanName(name).replace(/\s+/g, " ").slice(0, 80).trim();
+  if (!topic) throw new Error("this name can't be used for a folder");
+  await drive.createFolder(topicFolder(topic));
+  return topic;
+}
+
+/** The tag for a topic. Tags are stored separated by commas. */
+export const topicTag = (topic: string) => topic.replace(/[,;]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Tag a paper with the topic its PDF was in. */
+export async function tagWithTopic(a: Pick<Article, "citekey" | "title">, topic: string): Promise<void> {
+  const tag = topicTag(topic);
+  const tags = splitList(lib().get(a.citekey, a.title)?.tags ?? "");
+  if (!tag || tags.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
+  await commit({ kind: "tags", citekey: a.citekey, title: a.title, tags: [...tags, tag] });
+}
 
 const isTaken = (err: unknown) => err instanceof drive.ConflictError || String((err as Error).message).includes("(409)");
 
@@ -28,12 +64,11 @@ export async function sameFile(path: string, other: drive.DriveItem): Promise<bo
 }
 
 /** Store a new PDF. Never replaces one that is waiting: another file with the same name gets a number. */
-export async function addToScratch(name: string, bytes: Uint8Array): Promise<ScratchFile> {
-  // Characters OneDrive refuses in file names.
-  const base = name.replace(/\.pdf$/i, "").replace(/["*:<>?/\\|]+/g, " ").replace(/^[\s.~]+|[\s.]+$/g, "").slice(0, 150) || "paper";
+export async function addToScratch(name: string, bytes: Uint8Array, topic = ""): Promise<ScratchFile> {
+  const base = cleanName(name.replace(/\.pdf$/i, "")).slice(0, 150) || "paper";
   for (let n = 1; n < 100; n++) {
     const file = `${base}${n > 1 ? ` (${n})` : ""}.pdf`;
-    const path = `${scratchFolder()}/${file}`;
+    const path = `${topicFolder(topic)}/${file}`;
     let item: drive.DriveItem;
     try {
       item = await drive.upload(path, bytes, "new");
@@ -46,6 +81,20 @@ export async function addToScratch(name: string, bytes: Uint8Array): Promise<Scr
     return { id: item.id, name: file, path, webUrl: item.webUrl, lastModified: item.lastModifiedDateTime };
   }
   throw new Error(`There are too many files called ${base}.pdf in _Scratch`);
+}
+
+/** Move a waiting PDF to another topic, "" for none. A name that is taken there gets a number. */
+export async function moveToTopic(file: ScratchFile, topic: string): Promise<ScratchFile> {
+  const base = file.name.replace(/\.pdf$/i, "");
+  for (let n = 1; ; n++) {
+    const name = n > 1 ? `${base} (${n}).pdf` : file.name;
+    try {
+      const item = await drive.moveItem(file.id, topicFolder(topic), name);
+      return { id: item.id, name, path: `${topicFolder(topic)}/${name}`, webUrl: item.webUrl, lastModified: item.lastModifiedDateTime };
+    } catch (err) {
+      if (!isTaken(err) || n === 50) throw err;
+    }
+  }
 }
 
 /** The PDF a paper already has, if the file is really there. */

@@ -265,6 +265,8 @@ def scan(root: Path) -> list[Path]:
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+        if Path(dirpath).name == "_Scratch":
+            dirnames[:] = []  # topics made in the app: their PDFs stay there until added
         for f in filenames:
             if f.lower().endswith(".pdf") and not f.startswith("."):
                 found.append(Path(dirpath, f).relative_to(root))
@@ -455,7 +457,7 @@ def apply(root: Path, db_path: Path, db: sqlite3.Connection, renames: list, entr
     for dirpath, _, _ in sorted(os.walk(root), key=lambda w: -len(w[0])):
         p = Path(dirpath)
         left = list(p.iterdir())
-        if p != root and all(f.name in JUNK for f in left):
+        if p != root and p.parent.name != "_Scratch" and all(f.name in JUNK for f in left):
             for f in left:
                 f.unlink()
             p.rmdir()

@@ -212,3 +212,18 @@ export async function listFolder(path: string, depth = 0): Promise<(FileEntry & 
   }
   return out;
 }
+
+export async function listFolders(path: string): Promise<string[]> {
+  const out: string[] = [];
+  try {
+    for await (const [name, handle] of entries(await dir(path))) if (handle.kind === "directory") out.push(name);
+  } catch (err) {
+    if (String((err as Error).message).includes("(404)")) return [];
+    throw err;
+  }
+  return out;
+}
+
+export async function createFolder(path: string): Promise<void> {
+  await dir(path, true);
+}

@@ -15,6 +15,9 @@ export const app = {
   /** Draw the open map again after a paper changed (set by maps). */
   redrawMap: () => {},
   closeMap: async (): Promise<void> => {},
+  /** The topic (folder in _Scratch) being shown, if any, and how to show another (set by topics). */
+  openTopic: null as string | null,
+  showTopic: (_topic: string | null) => {},
   /** Draw the main sidebar again, and read the list of maps again (set by nav). */
   navChanged: () => {},
   mapsChanged: async (): Promise<void> => {},
