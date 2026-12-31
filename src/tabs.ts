@@ -24,6 +24,8 @@ export interface Tab {
   path?: string;
   /** Where a paper was left. */
   place?: Place;
+  /** Of a note only looked at: the next note opened takes this tab. At most one tab has it. */
+  preview?: boolean;
 }
 
 /** A page of the first tab. */
@@ -111,16 +113,19 @@ function showMain(): void {
 
 // ---------- Opening, changing and closing ----------
 
-/** Something is being shown: give it a tab, or go to the one it has. With `replace` the present tab is closed: only for a paper just read. */
+/** Something is being shown: give it a tab, or go to the one it has. With `replace` the present tab is closed: only for a paper just read.
+ *  A note with `preview` takes the tab of the one looked at before it. */
 export function opened(tab: Tab, replace = false): void {
   if (tab.kind !== "paper") {
     app.leavePaper();
     if (!$("screen").hidden) $("screen-close").click();
   }
-  const before = active;
+  // Only looked at: the next note takes its tab.
+  const looked = tab.kind === "note" && !find(tab.id) ? list.find((t) => t.preview) : undefined;
+  const before = looked ? looked.id : active;
   const at = list.findIndex((t) => t.id === before);
   const known = list.findIndex((t) => t.id === tab.id);
-  const instead = replace && at >= 0 && before !== tab.id;
+  const instead = (replace || !!looked) && at >= 0 && before !== tab.id;
   if (known >= 0) {
     if (instead) list.splice(at, 1);
   } else if (instead) list[at] = tab;
@@ -132,6 +137,15 @@ export function opened(tab: Tab, replace = false): void {
   }
   if (tab.kind !== "paper") under = tab.id;
   use(tab.id);
+  save();
+  drawTabs();
+}
+
+/** The tab stays, whatever is opened next. */
+export function keep(id: string | null): void {
+  const tab = find(id);
+  if (!tab?.preview) return;
+  delete tab.preview;
   save();
   drawTabs();
 }
@@ -200,6 +214,7 @@ export function placeOf(id: string): Place | undefined {
 export async function restoreTabs(): Promise<void> {
   const last = (await get<Tab[]>(KEY).catch(() => undefined)) ?? [];
   const now = new Set(list.map((t) => t.id));
+  if (list.some((t) => t.preview)) for (const t of last) delete t.preview;
   list = [...last.filter((t) => !now.has(t.id) && (t.kind === "paper" ? articleOf(t) : app.store)), ...list];
   drawTabs();
 }
@@ -250,11 +265,11 @@ export function drawTabs(): void {
   const [name, label] = PAGES[page];
   const bar = $("open-tabs");
   const { places, docs, hidden } = split(bar.clientWidth);
-  const tab = (id: string | null, sign: IconName, title: string) =>
-    `<li ${id === active ? 'class="on"' : ""}><button data-tab="${esc(id)}" title="${esc(title)}" ${id === active ? 'aria-current="page"' : ""}>${icon(sign)}<span>${esc(title)}</span></button>${
+  const tab = (id: string | null, sign: IconName, title: string, preview = false) =>
+    `<li class="${id === active ? "on" : ""} ${preview ? "preview" : ""}"><button data-tab="${esc(id)}" title="${esc(title)}${preview ? " (preview: click to keep this tab)" : ""}" ${id === active ? 'aria-current="page"' : ""}>${icon(sign)}<span>${esc(title)}</span></button>${
       id ? `<button data-close-tab="${esc(id)}" aria-label="Close ${esc(title)}">✕</button>` : ""
     }</li>`;
-  const row = (t: Tab) => tab(t.id, t.kind === "note" && dayOf(nameOf(t.path!)) ? "dailies" : ICONS[t.kind], t.title);
+  const row = (t: Tab) => tab(t.id, t.kind === "note" && dayOf(nameOf(t.path!)) ? "dailies" : ICONS[t.kind], t.title, t.preview);
   const html = `<ul class="places" aria-label="Pages and maps">${tab(null, name, (page === "project" && of) || label)}${places.map(row).join("")}</ul>
     ${docs.length ? `<ul class="docs" aria-label="Papers and notes">${docs.map(row).join("")}</ul>` : ""}
     ${list.length > 1 ? `<button id="tabs-more" class="small ghost" popovertarget="tabs-menu" aria-label="All open tabs${hidden ? `, ${hidden} not shown` : ""}">${hidden ? `+${hidden}` : ""}<i></i></button>` : ""}`;
@@ -310,6 +325,7 @@ export function initTabs(): void {
       menu.hidePopover();
       if (el.dataset.closeDocs !== undefined) return void closeDocs();
       const id = el.dataset.tab || null;
+      keep(id);
       if (id !== active) void activate(id);
     });
     // The middle button closes a tab, as in a browser.

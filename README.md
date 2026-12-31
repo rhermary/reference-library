@@ -49,7 +49,8 @@ The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 Papers, maps and notes open in tabs at the top of the window, in two groups: on the left the page chosen in the sidebar and the maps, on the right the papers and notes.
 
 - Going back to a tab shows it as you left it: the page and zoom of a PDF, the place on a map, the note next to it. Changes are saved when you leave.
-- Opening something always gives it its own tab, or goes to the one it has. Only **Read, open next** closes the paper you have just read.
+- Notes open in a preview tab, with the title in italics: the next note you open takes its place. Click the tab or change the note, and the tab stays.
+- Papers and maps always get their own tab. Opening something that has a tab goes to it. **Read, open next** closes the paper you have just read.
 - `✕` or the middle mouse button closes a tab. `Esc` leaves a paper without closing it. `☰` shows the sidebar over a paper.
 - When there isn't room for all, the ones used last stay in the bar. The arrow at the end lists every open tab, and can close all papers and notes at once.
 - The tabs are remembered on each device. The app still starts on Today.
