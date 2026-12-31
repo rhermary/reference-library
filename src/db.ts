@@ -195,11 +195,17 @@ export function splitList(value: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
+/** Citekeys of the papers whose note contains the word. */
+function notesWith(word: string): string[] {
+  const w = word.toLowerCase();
+  return [...Library.notes].filter(([, text]) => text.toLowerCase().includes(w)).map(([citekey]) => citekey);
+}
+
 export class Library {
   private constructor(private db: Database) {}
 
-  /** Looks up a paper's note text; set by the notes module. */
-  static noteText: (citekey: string) => string | undefined = () => undefined;
+  /** Text of every note, by citekey (notes live in OneDrive, not in the DB); set by main. */
+  static notes: ReadonlyMap<string, string> = new Map();
 
   static async open(bytes: Uint8Array): Promise<Library> {
     const SQL = await sqlJs();
@@ -215,10 +221,6 @@ export class Library {
     lib.syncVenues();
     // short_venue(venue) is used to group and filter by venue acronym.
     db.create_function("short_venue", (v: string | null) => shortVenue(v));
-    // note_has(citekey, word): whether the paper's note contains the word (notes live in OneDrive, not in the DB).
-    db.create_function("note_has", (key: string, word: string) =>
-      Library.noteText(key)?.toLowerCase().includes(String(word).toLowerCase()) ? 1 : 0,
-    );
     return lib;
   }
 
@@ -364,12 +366,19 @@ export class Library {
     return this.rows<Record<string, SqlValue>>(sql, params).map((r) => Object.values(r)[0])[0];
   }
 
+  private statusCounts: { version: number; list: Status[] } | null = null;
+
+  /** Counted once until the library changes: it goes over every paper, and each card in the list needs the statuses. */
   statuses(): Status[] {
-    return this.rows<Status>(
-      `SELECT i.read AS read, i.meaning AS meaning, COUNT(a.citekey) AS count
-         FROM interest i LEFT JOIN articles a ON a.read = i.read
-        GROUP BY i.read ORDER BY i.read`,
-    );
+    if (this.statusCounts?.version !== this.version) {
+      const list = this.rows<Status>(
+        `SELECT i.read AS read, i.meaning AS meaning, COUNT(a.citekey) AS count
+           FROM interest i LEFT JOIN articles a ON a.read = i.read
+          GROUP BY i.read ORDER BY i.read`,
+      );
+      this.statusCounts = { version: this.version, list };
+    }
+    return this.statusCounts!.list;
   }
 
   projects(): Project[] {
@@ -439,10 +448,10 @@ export class Library {
     const params: SqlValue[] = [];
     for (const word of text.trim().split(/\s+/).filter(Boolean)) {
       where.push(`(a.title LIKE ? OR a.authors LIKE ? OR a.citekey LIKE ? OR a.venue LIKE ? OR a.tags LIKE ?
-        OR note_has(a.citekey, ?)
-        OR EXISTS (SELECT 1 FROM highlights h WHERE h.citekey = a.citekey AND h.title = a.title AND (h.text LIKE ? OR h.comment LIKE ?)))`);
+        OR a.citekey IN (SELECT value FROM json_each(?))
+        OR (a.citekey, a.title) IN (SELECT citekey, title FROM highlights WHERE text LIKE ? OR comment LIKE ?))`);
       const like = `%${word}%`;
-      params.push(like, like, like, like, like, word, like, like);
+      params.push(like, like, like, like, like, JSON.stringify(notesWith(word)), like, like);
     }
     if (read !== null) {
       where.push("a.read = ?");
@@ -474,9 +483,22 @@ export class Library {
     return [where.length ? "WHERE " + where.join(" AND ") : "", params];
   }
 
-  search(opts: SearchOptions): Article[] {
+  /** The newest papers that match, and how many match in all. */
+  find(opts: SearchOptions): { papers: Article[]; total: number } {
     const [where, params] = this.where(opts);
-    return this.rows<Article>(`${Library.SELECT} ${where} ORDER BY a.year DESC, a.title LIMIT ?`, [...params, opts.limit ?? 100]);
+    // Go over the library once, and look up the rest only for the papers to show.
+    const found = this.rows<{ id: number; total: number }>(
+      `SELECT a.rowid AS id, COUNT(*) OVER () AS total FROM articles a ${where} ORDER BY a.year DESC, a.title LIMIT ?`,
+      [...params, opts.limit ?? 100],
+    );
+    const papers = this.rows<Article>(`${Library.SELECT} WHERE a.rowid IN (SELECT value FROM json_each(?)) ORDER BY a.year DESC, a.title`, [
+      JSON.stringify(found.map((f) => f.id)),
+    ]);
+    return { papers, total: found[0]?.total ?? 0 };
+  }
+
+  search(opts: SearchOptions): Article[] {
+    return this.find(opts).papers;
   }
 
   count(opts: SearchOptions): number {
