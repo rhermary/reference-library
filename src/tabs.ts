@@ -10,6 +10,7 @@ import type { Article } from "./db";
 import { icon, type IconName } from "./icons";
 import { dayOf, nameOf } from "./pages";
 import { asPaper } from "./reviewfiles";
+import { asScratchPaper, isScratchKey } from "./scratchnotes";
 import type { Place } from "./viewer";
 
 const KEY = "tabs";
@@ -20,7 +21,7 @@ export interface Tab {
   title: string;
   /** Of a paper. */
   citekey?: string;
-  /** Of a map or a note. */
+  /** Of a map or a note, or the PDF of Scratch. */
   path?: string;
   /** Where a paper was left. */
   place?: Place;
@@ -46,7 +47,11 @@ let recent: (string | null)[] = [null];
 let main: Main | null = null;
 let drawn = "";
 
-export const paperTab = (a: Article): Tab => ({ id: `paper:${a.citekey}|${a.title}`, kind: "paper", title: a.title, citekey: a.citekey });
+export const paperTab = (a: Article): Tab =>
+  // The title of a PDF in Scratch changes once its paper is found.
+  isScratchKey(a.citekey)
+    ? { id: `paper:${a.citekey}`, kind: "paper", title: a.title, citekey: a.citekey, path: a.pdf_path! }
+    : { id: `paper:${a.citekey}|${a.title}`, kind: "paper", title: a.title, citekey: a.citekey };
 export const fileTab = (kind: "map" | "note", path: string): Tab => ({
   id: `${kind}:${path}`,
   kind,
@@ -58,6 +63,7 @@ const find = (id: string | null) => list.find((t) => t.id === id);
 export const activeTab = (): Tab | undefined => find(active);
 
 function articleOf(t: Tab): Article | undefined {
+  if (isScratchKey(t.citekey)) return app.store ? asScratchPaper({ id: t.citekey!.slice(t.citekey!.indexOf(":") + 1), path: t.path! }, t.title) : undefined;
   return lib().get(t.citekey!, t.title) ?? lib().reviews().map(asPaper).find((p) => p.citekey === t.citekey);
 }
 
@@ -127,6 +133,7 @@ export function opened(tab: Tab, replace = false): void {
   const known = list.findIndex((t) => t.id === tab.id);
   const instead = (replace || !!looked) && at >= 0 && before !== tab.id;
   if (known >= 0) {
+    if (tab.kind === "paper") Object.assign(list[known], tab);
     if (instead) list.splice(at, 1);
   } else if (instead) list[at] = tab;
   else list.splice(at < 0 ? list.length : at + 1, 0, tab);
@@ -197,6 +204,13 @@ export function moved(from: string, tab: Tab): void {
   drawTabs();
 }
 
+/** What was open in this tab is now something else, which may have a tab already. */
+export function replaced(from: string, tab: Tab): void {
+  if (!find(from)) return;
+  if (from !== tab.id && find(tab.id)) return void close(from);
+  moved(from, tab);
+}
+
 export function setPlace(id: string, place: Place): void {
   const tab = find(id);
   if (!tab) return;
@@ -232,6 +246,16 @@ export function prune(kind: "map" | "note", paths: string[]): void {
   recent = recent.filter((id) => id === null || find(id));
   save();
   drawTabs();
+}
+
+/** The PDFs in Scratch are known: their tabs follow them, and those of PDFs that are gone are closed. */
+export function pruneScratch(pdfs: { id: string; path: string }[]): void {
+  for (const t of list.filter((x) => isScratchKey(x.citekey))) {
+    const f = pdfs.find((p) => t.id === `paper:scratch:${p.id}`);
+    if (f) t.path = f.path;
+    else if (t.id !== active) void close(t.id);
+  }
+  save();
 }
 
 // ---------- The bar ----------

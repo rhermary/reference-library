@@ -525,6 +525,11 @@ export class Library {
     ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
   }
 
+  /** All those kept under a key, whatever the title was. */
+  highlightsUnder(citekey: string): Highlight[] {
+    return this.rows<{ rects: string }>("SELECT * FROM highlights WHERE citekey = ?", [citekey]).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(r.rects ?? "[]") }));
+  }
+
   /** The highlights with every one of these words, in their text or their comment, the last made first. */
   findHighlights(words: string[]): Highlight[] {
     if (!words.length) return [];

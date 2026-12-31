@@ -11,6 +11,7 @@ import { createEditor, insertDrawing, insertFiles, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { body, loadNote, notePathOf, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
 import { ConflictError } from "./drive";
+import { pageSaved } from "./pages";
 import { mainKind } from "./pdf";
 
 export const COLORS: Record<string, string> = {
@@ -237,6 +238,8 @@ export class NotePanel {
         // Update the same object, so a save queued after this one uses the new eTag.
         const saved = await saveNote({ ...note, text }, force);
         Object.assign(note, { localOnly: false, pending: false }, saved);
+        // Those of PDFs in Scratch are searched like the free notes.
+        if (paper?.note_path) pageSaved(note.path, text);
         if (current() && !this.dirty) this.setState(note.localOnly ? "Saved on this device only" : "Saved");
       } catch (err) {
         if (current()) {

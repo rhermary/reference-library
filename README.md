@@ -35,7 +35,7 @@ The page you stopped at and the order are saved in `database.changes.json` (tabl
 The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 
 - **Dailies:** `Dailies/2024/09_Sep/24-09-18.md` (a folder copied as `dailies` works too). New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` are moved there. If a day has a note in both places, the old one stays where it is and is listed apart.
-  The search takes words, dates or both: `sept 2024`, `24-09`, `18/09/2024`, `monday gan`. A full date opens that day even if nothing is written yet. The calendar button shows a month, and `‹` `›` go to the previous and next day with a note.
+  The search takes words, dates or both: `sept 2024`, `24-09`, `18/09/2024`, `monday gan`. A full date opens that day even if nothing is written yet. The calendar button shows a month. Click its title for the whole year, and again for all the years, with the number of notes in each. `‹` `›` next to the note go to the previous and next day with a note.
   **Open in a tab** (or `⌘` / `Ctrl` + click on one found) gives a day its own tab, so that several can be open at once.
 - **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. Notes on papers are not there but in `Papers/`.
 - **Images and files:** paste or drop them in a note, or press **Attach**. They go in an `attachments` folder next to the note, and are written as in Obsidian, `![[Pasted image 20250606155512.png]]`.
@@ -119,6 +119,13 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 - **Already there, with another PDF:** keep both (the official one opens, or the one you choose when neither is known to be official;
   the other stays next to it as `<citekey>.<source>.pdf`) or delete the new one. An exact copy is pointed out.
 - **Not sure:** you pick the paper from the suggestions, your library, or an online search.
+
+### Notes on PDFs in Scratch
+
+A PDF in Scratch opens in a tab with its note and highlights next to it, like a paper. The note is `Papers/_Scratch/<topic>/<name of the PDF>.md`.
+It follows the PDF when you move it to another topic. If you rename or move the PDF in OneDrive, the app finds its note again the next time it reads Scratch;
+in a folder on this computer it can only do so when the name of the PDF stays the same.
+**Add to library** at the top finds its paper. The note and highlights then become the paper's; if the paper has a note already, yours goes below it under **Notes from Scratch**.
 
 ### Topics
 

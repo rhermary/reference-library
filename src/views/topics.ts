@@ -6,7 +6,7 @@ import { $, app, esc, lib, online } from "../app";
 import type { Article } from "../db";
 import { fillPicture, pictureOf } from "../pagepictures";
 import { topicTag } from "../scratch";
-import { addTopic, allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, topicSelect, type Item } from "./inbox";
+import { addTopic, allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, titleOf, topicSelect, openItem, type Item } from "./inbox";
 
 /** Papers of the library to list; the rest are a search away. */
 const LIMIT = 100;
@@ -172,14 +172,11 @@ async function onClick(e: Event): Promise<void> {
     return $("topic").querySelector<HTMLElement>(`li[data-item="${n}"] ${menu ? ".tile-menu button" : "[data-act=menu]"}`)?.focus();
   }
   if (menu) closeMenus();
-  if (b.dataset.act === "open") await (await import("../viewer")).previewPdf(item.file.path, titleOf(item), () => {});
+  if (b.dataset.act === "open") await openItem(item);
   if (b.dataset.act === "find") await openInbox(item.topic, item);
   if (b.dataset.act === "dismiss") dismiss(item);
   if (b.dataset.act === "remove") await remove(item);
 }
-
-const titleOf = (i: Item) =>
-  (i.match?.sure && i.match.article.title) || i.chosen?.title || i.page?.title || i.file.name.replace(/\.pdf$/i, "");
 
 const button = (act: string, label: string, ghost = true) =>
   `<button type="button" class="small ${ghost ? "ghost" : ""}" data-act="${act}">${label}</button>`;

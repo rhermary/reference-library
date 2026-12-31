@@ -185,7 +185,8 @@ export async function saveNote(note: Note, force = false): Promise<Note> {
 }
 
 async function uploadNote(note: Note, force: boolean): Promise<Note> {
-  noteIndex.set(keyOf(note.path), note.text);
+  // Other files may have the name of a paper's note.
+  if (note.path.split("/").length === 2) noteIndex.set(keyOf(note.path), note.text);
   const bytes = new TextEncoder().encode(note.text);
   try {
     const item = await drive.upload(note.path, bytes, force ? undefined : note.eTag || "new");
@@ -207,12 +208,37 @@ export async function saveCopy(note: Note): Promise<void> {
   await drive.upload(note.path.replace(/\.md$/, ` (copy ${when}).md`), new TextEncoder().encode(note.text));
 }
 
+/** Wait until what was written in a note is saved, also when several saves follow each other. */
+async function settled(path: string): Promise<void> {
+  do {
+    await saving.get(path)?.catch(() => undefined);
+    await new Promise((done) => setTimeout(done));
+  } while (saving.has(path));
+}
+
+/** Read a note that was just left, once it is saved. null when there is none. Fails when offline. */
+export async function readSaved(a: Article): Promise<Note | null> {
+  await settled(notePathOf(a));
+  let note = await loadNote(a);
+  if (note.pending) note = await saveNote(note);
+  if (note.localOnly) throw new Error("the note can't be read or saved now");
+  return note.eTag ? note : null;
+}
+
+/** Move or rename the file of a note. Fails when the new name is taken. */
+export async function moveNoteFile(from: string, to: string): Promise<void> {
+  const item = await drive.getItemOrNull(from);
+  if (!item) return;
+  await drive.moveItem(item.id, to.slice(0, to.lastIndexOf("/")), to.slice(to.lastIndexOf("/") + 1));
+  await del(cacheKey(from));
+}
+
 /** Delete a note, here and where the files are. */
 export async function removeNote(path: string): Promise<void> {
   const item = await drive.getItemOrNull(path);
   if (item) await drive.removeItem(item.id);
   await del(cacheKey(path));
-  noteIndex.delete(keyOf(path));
+  if (path.split("/").length === 2) noteIndex.delete(keyOf(path));
 }
 
 /** The part of the note written by hand, i.e. everything before "## Annotations". */

@@ -20,6 +20,7 @@ import { withPdf } from "./pdfsource";
 import { makeOfficial } from "./scratch";
 import { readNext } from "./readnext";
 import { allMaps } from "./views/nav";
+import { isScratchKey } from "./scratchnotes";
 import * as tabs from "./tabs";
 import * as viewer from "./viewer";
 
@@ -78,12 +79,13 @@ function reset(): void {
   showVersions();
   hideToolbar();
   $("viewer-reading").hidden = true;
+  $("viewer-add").hidden = true;
   document.body.classList.remove("panel-open");
 }
 
 function savePlace(): void {
   const at = viewer.place();
-  if (at && paper && isMain()) tabs.setPlace(tabs.paperTab(paper).id, at);
+  if (at && paper && shown && shown.path === versions[0]?.path) tabs.setPlace(tabs.paperTab(paper).id, at);
 }
 
 /** Put the paper aside: its tab stays open. */
@@ -300,6 +302,7 @@ function nextPaper(a: Article): Article | undefined {
 }
 
 function showReading(a: Article): void {
+  $("viewer-add").hidden = !isScratchKey(a.citekey);
   // Papers to review have their own status.
   $("viewer-reading").hidden = !!a.note_path;
   if (a.note_path) return;
@@ -326,6 +329,11 @@ $<HTMLSelectElement>("viewer-status").onchange = async (e) => {
   if (!a) return;
   await setStatus(a, Number((e.target as HTMLSelectElement).value));
   if (paper === a) showReading(a);
+};
+
+// A PDF of Scratch.
+$("viewer-add").onclick = async () => {
+  if (paper) await (await import("./views/inbox")).addShown(paper);
 };
 
 $("viewer-next").onclick = async () => {
