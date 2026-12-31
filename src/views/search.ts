@@ -4,7 +4,7 @@
 import { isMarkup } from "../annotations";
 import { $, app, esc, lib, online } from "../app";
 import { citeLabel } from "../cite";
-import type { Article, Highlight, Review } from "../db";
+import { normTitle, type Article, type Highlight, type Review } from "../db";
 import { listTexts } from "../mapindex";
 import { body, loadNote, noteIndex, parseAnnotations } from "../notes";
 import { allDrawings, dailies, dailyFiles, excerpt, freeNotes, hasWords, nameOf, searchPages, wordsOf } from "../pages";
@@ -12,13 +12,15 @@ import { asPaper } from "../reviewfiles";
 import { topicOf } from "../scratch";
 import { shortVenue } from "../venues";
 import { allTopics, itemsOf, openItem as openPdf, paperOf, titleOf } from "./inbox";
+import { open as suggested } from "../suggestions";
+import { showSuggestion } from "./suggestions";
 import { scratchText } from "../scratchnotes";
 import { closeDrawer, allMaps, go } from "./nav";
 import { dayText } from "../dailynote";
 import { searchDailies } from "../dailysearch";
 import { openFound } from "./writing";
 
-type Kind = "papers" | "highlights" | "papernotes" | "notes" | "dailies" | "maps" | "reviews" | "scratch";
+type Kind = "papers" | "highlights" | "papernotes" | "notes" | "dailies" | "maps" | "reviews" | "scratch" | "suggestions";
 const KINDS: Record<Kind, string> = {
   papers: "Papers",
   highlights: "Highlights",
@@ -28,6 +30,7 @@ const KINDS: Record<Kind, string> = {
   maps: "Maps",
   reviews: "Reviews",
   scratch: "Scratch",
+  suggestions: "Suggestions",
 };
 /** How many of each kind are shown with the others, and alone. */
 const FEW = 4;
@@ -246,6 +249,20 @@ function scratch(words: string[]): Group {
   return { kind: "scratch", found, total: found.length };
 }
 
+/** Papers that aren't in the library: those that are, are among the papers. */
+function suggestions(words: string[]): Group {
+  const found = suggested()
+    .filter((p) => hasWords(`${p.title} ${p.authors.join(" ")} ${p.venue} ${p.year} ${p.topic} ${p.why}`, words))
+    .filter((p) => !lib().byNormTitle([normTitle(p.title)]).length)
+    .map((p) => ({
+      title: p.title,
+      from: [p.topic, venueYear(p)].filter(Boolean).join(" · "),
+      text: hasWords(p.why, words) ? excerpt(p.why, words) : "",
+      open: () => leave(() => showSuggestion(p)),
+    }));
+  return { kind: "suggestions", found, total: found.length };
+}
+
 function search(query: string): Group[] {
   const words = wordsOf(query);
   const reviews = online() ? lib().reviews() : [];
@@ -260,6 +277,7 @@ function search(query: string): Group[] {
       maps(words),
       reviewsWith(words, reviews),
       scratch(words),
+      suggestions(words),
     );
   return groups.filter((g) => g.total);
 }

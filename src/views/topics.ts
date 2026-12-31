@@ -6,6 +6,7 @@ import { $, app, esc, lib, online } from "../app";
 import type { Article } from "../db";
 import { fillPicture, pictureOf } from "../pagepictures";
 import { topicTag } from "../scratch";
+import { initSuggestions, suggestionsHtml, suggestionsLink } from "./suggestions";
 import { addTopic, allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, titleOf, topicSelect, openItem, type Item } from "./inbox";
 
 /** Papers of the library to list; the rest are a search away. */
@@ -54,6 +55,7 @@ export function initTopics(): void {
     if (menu && !(e.target as Element).closest?.(".tile-menu, [data-act=menu]")) closeMenus();
   });
   initDragging();
+  initSuggestions(render);
 }
 
 function closeMenus(): void {
@@ -229,7 +231,7 @@ function render(): void {
   const html = `
     ${topic ? `<button type="button" class="small ghost" data-topic="">‹ Scratch</button>` : ""}
     <div class="topic-head"><h2>${esc(topic || "Scratch")}</h2>
-      ${topic ? "" : button("folder", "+ Folder")}
+      ${topic ? "" : suggestionsLink() + button("folder", "+ Folder")}
       <label class="small button ghost">Choose PDFs<input type="file" accept="application/pdf,.pdf" multiple hidden /></label>
       ${shown.length > 1 ? button("find-all", topic ? "Find all their papers" : "Go through the loose PDFs") : ""}
     </div>
@@ -241,6 +243,7 @@ function render(): void {
     }</p>
     ${lastDone && lastDone !== doneBefore ? `<p class="muted" role="status">${esc(lastDone)}</p>` : ""}
     ${folders.length || shown.length ? `<ul class="tiles">${folders.map(folderHtml).join("")}${shown.map(itemHtml).join("")}</ul>` : `<p class="muted">No PDFs yet.</p>`}
+    ${topic ? "" : suggestionsHtml()}
     ${
       total
         ? `<h3>In your library, tagged “${esc(tag)}” (${total.toLocaleString()})</h3>

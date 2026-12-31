@@ -6,6 +6,7 @@ import { $, app, commit, esc, lib, online } from "../app";
 import { listMaps, mapFile, mapPath, sameFolder, type ListedMap, type MapFile } from "../mapfiles";
 import { icon, type IconName } from "../icons";
 import { waiting } from "./inbox";
+import { newSuggestions } from "./suggestions";
 import { drawTabs, prune, toMain } from "../tabs";
 import { showPapers } from "./sidebar";
 
@@ -190,7 +191,7 @@ export function renderNav(): void {
       <li>${pageButton("library", page === "library", "library", "Library", lib().total().toLocaleString())}</li>
       ${
         canMap
-          ? `<li>${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() || ""), 'data-topic=""')}</li>`
+          ? `<li>${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() + newSuggestions() || ""), 'data-topic=""')}</li>`
           : ""
       }
       ${canMap ? `<li>${pageButton("dailies", page === "dailies", "dailies", "Dailies")}</li><li>${pageButton("notes", page === "notes", "notes", "Notes")}</li>` : ""}

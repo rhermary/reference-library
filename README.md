@@ -141,6 +141,24 @@ shows them as folders, next to the PDFs that are in none, each with a picture of
 From the **⋯** of a PDF you can move it to another topic, delete it, or find its paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
+### Suggestions
+
+The **Suggestions** section of the Scratch page holds papers found for you, such as a list made by Claude, that you haven't decided on.
+Drop the list (a `.json` file) anywhere in the app, or press **Open a list**. The papers are grouped by what was asked for, with the reason each was picked.
+
+- **Add to library** gives the paper its citekey and the status *To Read*, and puts it in the project chosen above the group. If the venue is unknown, or something is missing, it asks.
+- **Keep for later** leaves it there. **Dismiss** takes it away, and it isn't suggested again by a later list.
+- Papers you already have, found by their title, are marked.
+
+Suggestions are saved in `suggestions.json`, next to the database and apart from it: they are not in the library, its counts or the maps. **Search everything** lists them on their own.
+A list looks like this. Only `title` is required, and a paper can have its own `topic`:
+
+```json
+{ "version": 1, "topic": "Diffusion for imputation", "suggestions": [
+  { "title": "…", "authors": ["First Last"], "venue": "NeurIPS", "year": 2026,
+    "link": "https://…", "pdfLink": "https://…", "abstract": "…", "why": "…" } ] }
+```
+
 ## Notes and handwriting on a PDF
 
 The two buttons at the top of a PDF write on its pages:
@@ -202,7 +220,7 @@ database.sqlite   database.changes.json   PDFs/   Notes/   Papers/   Maps/   Rev
 ```
 
 Everything is saved in that folder and nowhere else. It is not synced with OneDrive: copy
-`database.changes.json`, `Notes/`, `Papers/`, `Maps/`, `Reviews/` and `Dailies/` back yourself if you want the changes there.
+`database.changes.json`, `suggestions.json`, `Notes/`, `Papers/`, `Maps/`, `Reviews/` and `Dailies/` back yourself if you want the changes there.
 Brave needs `brave://flags/#file-system-access-api` turned on. Safari and Firefox don't let web apps write to a folder.
 
 After the first visit the app itself also opens without internet, so a local folder works fully offline.

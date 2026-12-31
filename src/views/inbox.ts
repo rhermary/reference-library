@@ -19,6 +19,7 @@ import { asPaper } from "../reviewfiles";
 import * as tabs from "../tabs";
 import { openAdd } from "./add";
 import { filters } from "./sidebar";
+import { receiveLists } from "./suggestions";
 
 export interface Item {
   file: scratch.ScratchFile;
@@ -86,11 +87,16 @@ function newItem(file: scratch.ScratchFile, topic = scratch.topicOf(file.path)):
 
 // ---------- Getting PDFs in ----------
 
-/** Store dropped or chosen PDFs in _Scratch, or in one of its topics, and show them. */
+/** Store dropped or chosen PDFs in _Scratch, or in one of its topics, and show them. Lists of suggestions go to theirs. */
 export async function receive(files: File[], topic = ""): Promise<void> {
   if (!online()) {
     alert("PDFs can't be added when only a database file is open.");
     return;
+  }
+  const lists = files.filter((f) => /\.json$/i.test(f.name));
+  if (lists.length) {
+    await receiveLists(lists);
+    if (lists.length === files.length) return;
   }
   const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!pdfs.length) {

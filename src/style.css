@@ -1033,3 +1033,13 @@ img.drawing { cursor: pointer; }
 }
 /* Looking at a PDF of Scratch isn't a tab: it covers them until it is closed. */
 #viewer.preview { inset: 0; z-index: 22; }
+
+/* Suggestions, on the Scratch page */
+#suggestions { scroll-margin-top: 4rem; margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+#suggestions h3 { flex: 1 1 auto; margin: 0; }
+#suggestions h4 { margin: .5rem 0; }
+#suggestions .fold { display: flex; align-items: baseline; gap: .5rem; width: 100%; padding: .5rem .2rem; border: none; background: none; color: inherit; text-align: left; }
+#suggestions .fold .muted { font-weight: 400; }
+#suggestions li .title { font-weight: 600; }
+#suggestions li .row a { color: var(--accent); font-size: .9rem; }
+#suggestions label select { width: auto; margin: 0; }
