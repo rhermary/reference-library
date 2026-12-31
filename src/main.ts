@@ -9,6 +9,7 @@ import { currentFolder, foldersSupported, hasAccess, pickFolder, setCurrentFolde
 import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
 import { attachPdf, refilePdf } from "./pdf";
 import { acronym, hasAcronym, shortVenue } from "./venues";
+import { openCheck } from "./views/check";
 import { openVenues } from "./views/venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
 import { closeDrawer, initNav, loadMaps } from "./views/nav";
@@ -76,6 +77,7 @@ $("tools-btn").onclick = () => {
 $("add-btn").onclick = () => openAdd();
 $("organise-btn").onclick = () => void openOrganise();
 $("import-btn").onclick = () => openImport();
+$("check-btn").onclick = () => openCheck();
 $("venues-btn").onclick = () => openVenues();
 
 $("settings-save").onclick = () => {

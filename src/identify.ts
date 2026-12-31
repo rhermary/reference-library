@@ -2,7 +2,7 @@
 // in the library and, if it isn't there, online (see lookup.ts).
 
 import { lib } from "./app";
-import { normTitle, type Article } from "./db";
+import { normTitle, splitList, type Article } from "./db";
 import { lookup, queryFromFileName, type Candidate } from "./lookup";
 import { classifyText, withPdf, type PdfSource } from "./pdfsource";
 
@@ -16,10 +16,12 @@ export interface PageOne {
   doi: string;
   /** Text above the abstract, letters and digits only. */
   head: string;
+  /** All text of the page, letters and digits only. */
+  text: string;
   source: PdfSource;
 }
 
-const EMPTY: PageOne = { title: "", metaTitle: "", arxiv: "", doi: "", head: "", source: { kind: "unknown", detail: "unreadable" } };
+const EMPTY: PageOne = { title: "", metaTitle: "", arxiv: "", doi: "", head: "", text: "", source: { kind: "unknown", detail: "unreadable" } };
 
 /** Titles shorter than this (letters and digits) are too common to look for inside a page. */
 const MIN_TITLE = 20;
@@ -97,6 +99,7 @@ export async function readPageOne(bytes: Uint8Array): Promise<PageOne> {
         arxiv: text.match(/arXiv:\s?(\d{4}\.\d{4,5})/)?.[1] ?? "",
         doi: text.match(/\b(10\.\d{4,9}\/[^\s"<>]+)/)?.[1].replace(/[.,;)\]]+$/, "") ?? "",
         head: normTitle(text.slice(0, abstract > 0 ? Math.min(abstract, 1500) : 1500)),
+        text: normTitle(text),
         source: classifyText(text),
       };
     });
@@ -118,6 +121,32 @@ export async function whichPaper(bytes: Uint8Array, papers: Article[]): Promise<
   const titles = (a: Article) => normTitle(a.title);
   const shown = papers.filter((a) => titles(a) && (titles(a) === normTitle(page.title) || page.head.includes(titles(a))));
   return shown.sort((a, b) => titles(b).length - titles(a).length)[0];
+}
+
+export type Verdict =
+  /** The title is on page 1, or nearly. */
+  | "same"
+  /** Another title but the same authors: probably an earlier version. */
+  | "retitled"
+  | "other"
+  /** Scanned or damaged: page 1 has no text to compare. */
+  | "unreadable";
+
+/** Whether a PDF is this paper, judging by its first page. */
+export function isPaper(page: PageOne, a: Pick<Article, "title" | "authors">): Verdict {
+  if (page.text.length < 100) return "unreadable";
+  const title = normTitle(a.title);
+  if (title && ((title.length >= MIN_TITLE ? page.text : page.head).includes(title) || title === normTitle(page.title))) return "same";
+  // Formulas, ligatures and line breaks can spoil a word or two of the title.
+  const words = (s: string) => [...new Set(s.split(/[^\p{L}\p{N}]+/u).map(normTitle).filter((w) => w.length >= 4))];
+  const share = (list: string[], text: string) => list.filter((w) => text.includes(w)).length / (list.length || 1);
+  const wanted = words(a.title);
+  if (wanted.length >= 3 && share(wanted, page.head) >= 0.8) return "same";
+  const names = splitList(a.authors).map((n) => normTitle(n.trim().split(/\s+/).pop() ?? "")).filter((n) => n.length >= 3);
+  // Short names such as Li or Xu are in any text, so they don't count.
+  const full = splitList(a.authors).map(normTitle).filter((n) => n.length >= 6);
+  if ((full.length && share(full, page.text) >= 0.5) || (names.some((n) => n.length >= 5) && names.length > 1 && share(names, page.text) >= 0.8)) return "retitled";
+  return "other";
 }
 
 /** "Attention is all you need" inside "Attention is all you need in speech separation" is another paper. */
