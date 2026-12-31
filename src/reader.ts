@@ -143,6 +143,11 @@ interface OpenOptions {
 
 /** Open a paper in its tab, optionally at a highlight. `bytes` lets tests pass a PDF directly instead of loading it from OneDrive. */
 export async function openPaper(a: Article, { at, bytes, replace, again }: OpenOptions = {}): Promise<void> {
+  if (app.store?.checking) {
+    // The page it was left at on another device, and the highlights made there, are about to arrive.
+    await Promise.race([app.store.checking, new Promise((done) => setTimeout(done, 4000))]);
+    a = lib().get(a.citekey, a.title) ?? a;
+  }
   const tab = tabs.paperTab(a);
   if (paper && tabs.paperTab(paper).id === tab.id && !again && !bytes) return at ? go(at) : undefined;
   if (paper) replace || again ? viewer.closeViewer() : leave();

@@ -18,6 +18,8 @@ The papers and reviews in it are invented.
 - **Your changes:** statuses, tags, projects, highlights, PDF records, papers to review and added papers are saved in
   `database.changes.json`, next to the database, and applied on top of it when the app opens.
   Unsaved changes are stored locally too.
+- **Fast start:** when the database and your changes are on the device already, the library opens from them at once,
+  also without internet. OneDrive is asked meanwhile whether another device changed something or the database was replaced.
 - **Safe saves:** uploads use `If-Match`. If another device saved in the meantime,
   the app downloads its changes, adds yours on top, and saves again.
 

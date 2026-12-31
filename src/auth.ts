@@ -17,6 +17,18 @@ function redirectUri(): string {
   return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
 }
 
+/**
+ * A day after signing in, MSAL asks Microsoft for a new sign-in in a hidden frame, and Microsoft
+ * answers by opening this app in that frame. Pass the answer on to the app around it, which would
+ * otherwise wait ten seconds and give up. Returns whether this is such a frame.
+ */
+export async function answerFrame(): Promise<boolean> {
+  if (window.parent === window || !/[#&](code|error)=/.test(location.hash)) return false;
+  const { broadcastResponseToMainFrame } = await import("@azure/msal-browser/redirect-bridge");
+  await broadcastResponseToMainFrame();
+  return true;
+}
+
 /** Initialise MSAL and finish a sign-in redirect if we are coming back from one. */
 export async function initAuth(clientId: string): Promise<AccountInfo | null> {
   msal = new PublicClientApplication({
@@ -48,6 +60,8 @@ export async function signOut(): Promise<void> {
   await msal.logoutRedirect({ postLogoutRedirectUri: redirectUri() });
 }
 
+let leaving: Promise<void> | null = null;
+
 export async function getToken(): Promise<string> {
   if (!msal) throw new Error("Auth not initialised");
   const account = msal.getActiveAccount();
@@ -60,7 +74,8 @@ export async function getToken(): Promise<string> {
     return res.accessToken;
   } catch (err) {
     if (err instanceof InteractionRequiredAuthError) {
-      await msal.acquireTokenRedirect({ scopes: SCOPES, account });
+      // Several requests can find out at the same time: only the first one goes.
+      await (leaving ??= msal.acquireTokenRedirect({ scopes: SCOPES, account }));
       // The page navigates away; this promise never resolves.
       return new Promise(() => {});
     }

@@ -43,6 +43,7 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
 .sync { font-size: .8rem; color: var(--muted); }
 .sync.unsaved { color: var(--accent); font-weight: 600; }
 .sync.error { color: var(--danger); }
+.sync.offline { color: var(--accent); }
 .filters { display: flex; gap: .5rem; }
 .filters input { flex: 3; margin: 0; }
 .filters select { flex: 1; margin: 0; }
@@ -124,7 +125,7 @@ ul.plan li { margin-bottom: .5rem; }
   .bar > button { padding: .45rem .6rem; }
   .bar .wide { display: none; }
   .bar > .sync { max-width: 5rem; }
-  .bar > .sync.saved { display: none; }
+  .bar > .sync.saved, .bar > .sync.checking { display: none; }
 }
 
 /* Main sidebar: projects and maps. It stays next to the library and the maps; on small screens it slides over them. */
