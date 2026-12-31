@@ -232,6 +232,7 @@ async function settle(item: Item): Promise<void> {
   const page = item.page!;
   const search = () => findInLibrary(page, item.file.name, item.chosen, item.rejected);
   item.match = search();
+  if (!item.match?.sure && !item.candidates && !item.chosen && isConfidential(page)) item.candidates = [];
   if (!item.match?.sure && !item.candidates && !item.chosen) {
     step(item, "Looking for the paper online…");
     const found = await findOnline(page, item.file.name);
@@ -261,6 +262,22 @@ async function resettle(title: string): Promise<void> {
 }
 
 // ---------- Actions ----------
+
+/** A paper sent to a reviewer says so on every page (CVPR, ICCV, ECCV…). Its title must not be sent to a search engine. */
+const isConfidential = (page: PageOne | null) => !!page?.text.includes("confidentialreviewcopy");
+
+/** Move a waiting PDF to the papers to review. */
+async function toReviews(item: Item): Promise<void> {
+  const { name, id } = item.file;
+  const bytes = await drive.downloadById(id);
+  closePanel("inbox");
+  await app.addReviews([new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" })], async () => {
+    await drive.removeItem(id);
+    gone.add(item.file.path);
+    items = items.filter((i) => i !== item);
+    renderAll();
+  });
+}
 
 const isNew = (i: Item) => i.state === "ready" && !i.match && !!i.chosen;
 const isMissingPdf = (i: Item) => i.state === "ready" && !!i.match?.sure && !i.current;
@@ -444,6 +461,7 @@ async function onClick(e: Event): Promise<void> {
       });
     case "remove": return remove(item);
     case "dismiss": return dismiss(item);
+    case "review": return toReviews(item);
     case "preview": return preview(item);
     case "edit": return edit(item, item.chosen);
     case "manual": return edit(item, null);
@@ -563,6 +581,12 @@ function bodyHtml(item: Item): string {
       button("pick", "Not this paper"),
       button("remove", "Delete"),
     )}`;
+  if (isConfidential(item.page) && !item.candidates?.length)
+    return `${problem}<p class="verdict ask">This is a confidential review copy, so it wasn't looked up online.</p>${row(
+      button("review", "Add to papers to review", true),
+      button("pick", "It's a paper for my library"),
+      button("remove", "Delete"),
+    )}`;
   return `${problem}<p class="verdict ask">${item.candidates?.length ? "Not sure which paper this is. Is it one of these?" : "The paper was not found."}</p>${pickerHtml(item)}${row(
     button("remove", "Delete"),
   )}`;
@@ -677,9 +701,17 @@ function topicAt(e: DragEvent): string {
   return app.openMapPath === null && $("viewer").hidden ? app.openTopic ?? "" : "";
 }
 
-function showHint(on: boolean, topic = ""): void {
+/** Whether a dropped PDF is a paper to review: on their page, their form, or their name in the sidebar. */
+function forReviews(e: DragEvent): boolean {
+  if (dialog().open) return false;
+  if ($("review").closest("dialog")!.open) return true;
+  if ((e.target as Element | null)?.closest?.("[data-topic]")) return false;
+  return Boolean((e.target as Element | null)?.closest?.("[data-reviews]")) || (app.openReviews && app.openMapPath === null && !!$("viewer").hidden);
+}
+
+function showHint(on: boolean, topic = "", review = false): void {
   const hint = $("drop-hint");
-  if (on) $("drop-text").textContent = topic ? `Drop PDFs to keep them in “${topic}”` : "Drop PDFs to add them to your library";
+  if (on) $("drop-text").textContent = review ? "Drop papers to review" : topic ? `Drop PDFs to keep them in “${topic}”` : "Drop PDFs to add them to your library";
   if (on === !hint.hidden) return;
   hint.hidden = !on;
   // Popovers are drawn above open dialogs.
@@ -708,7 +740,7 @@ export function initInbox(): void {
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer!.dropEffect = online() ? "copy" : "none";
-      if (online()) showHint(true, topicAt(e));
+      if (online()) showHint(true, topicAt(e), forReviews(e));
       // dragover repeats while the file is over the page; dragleave is unreliable.
       window.clearTimeout(hide);
       hide = window.setTimeout(() => showHint(false), 300);
@@ -724,6 +756,7 @@ export function initInbox(): void {
       showHint(false);
       if (!app.store && !app.localLibrary) return;
       const files = [...e.dataTransfer!.files];
+      if (online() && forReviews(e)) return void app.addReviews(files);
       // Dropped while filling in a paper's details: it is that paper's PDF.
       const field = document.querySelector<HTMLInputElement>("dialog[open] #add-save input[name=pdf]");
       if (field && files.length === 1) field.files = e.dataTransfer!.files;

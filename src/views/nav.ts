@@ -53,7 +53,7 @@ export async function loadMaps(): Promise<void> {
 }
 
 function onClick(e: Event) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all], [data-topic], [data-new-topic]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all], [data-topic], [data-new-topic], [data-reviews], [data-new-review]");
   if (!el) return;
   const { project, map, newMap, topic } = el.dataset;
   if (el.dataset.newTopic !== undefined) {
@@ -65,6 +65,17 @@ function onClick(e: Event) {
     return;
   }
   addingTopic = false;
+  if (el.dataset.newReview !== undefined) {
+    closeDrawer();
+    void app.addReviews([]);
+    return;
+  }
+  if (el.dataset.reviews !== undefined) {
+    void app.closeMap();
+    closeDrawer();
+    app.showReviews(true);
+    return;
+  }
   if (topic !== undefined) {
     void app.closeMap();
     closeDrawer();
@@ -138,9 +149,10 @@ export function renderNav(): void {
   if ($("library").hidden) return;
   const projects = lib().projects();
   /** Something else than the list of papers is shown. */
-  const onMap = app.openMapPath !== null || app.openTopic !== null;
+  const onMap = app.openMapPath !== null || app.openTopic !== null || app.openReviews;
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
+  const toReview = canMap ? lib().reviews().filter((r) => r.status !== "submitted").length : 0;
   // Keep a name being typed when the sidebar is drawn again.
   const typing = $("nav-tree").querySelector<HTMLInputElement>("form input");
   const typed = typing?.value ?? "";
@@ -179,6 +191,12 @@ export function renderNav(): void {
                (t) => `<li><button data-topic="${esc(t)}" class="${app.openMapPath === null && app.openTopic === t ? "on" : ""}"><span>${esc(t)}</span><span class="n">${itemsOf(t).length}</span></button></li>`,
              )
              .join("")}</ul>`
+        : ""
+    }
+    ${
+      canMap
+        ? `<div class="nav-head"><h2>Reviewing</h2><button class="plus" data-new-review title="Add papers to review" aria-label="Add papers to review">+</button></div>
+           <ul><li><button data-reviews class="${app.openMapPath === null && app.openReviews ? "on" : ""}"><span>Papers to review</span><span class="n">${toReview || ""}</span></button></li></ul>`
         : ""
     }
     <div class="nav-head"><h2>Library</h2></div>

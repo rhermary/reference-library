@@ -2,7 +2,7 @@
 // compatible with the Obsidian Reference Linker plugin (same frontmatter, and an
 // "## Annotations" section at the end that is rewritten from the highlights).
 
-import { get, set } from "./cache";
+import { del, get, set } from "./cache";
 import type { Article, Highlight } from "./db";
 import * as drive from "./drive";
 import { shortVenue } from "./venues";
@@ -11,6 +11,10 @@ export const NOTES_FOLDER = "Notes";
 const ANNOTATIONS = "## Annotations";
 
 export const notePath = (citekey: string) => `${NOTES_FOLDER}/${citekey}.md`;
+export const notePathOf = (a: Article) => a.note_path ?? notePath(a.citekey);
+
+/** Notes being uploaded, by path: reading one waits for it, or it would get the version before. */
+const saving = new Map<string, Promise<unknown>>();
 
 /** Text of every note, by citekey, for search. Filled by syncNotes() and kept up to date on load/save. */
 export const noteIndex = new Map<string, string>();
@@ -60,6 +64,7 @@ export interface Note {
 
 /** The frontmatter and heading of the plugin's template. */
 export function newNote(a: Article): string {
+  if (a.note_start !== undefined) return a.note_start;
   const year = a.year ?? "";
   return [
     "---",
@@ -80,7 +85,8 @@ const cacheKey = (path: string) => `note:${path}`;
 
 /** Load a note from OneDrive (or the local copy when offline). Returns a fresh one if none exists yet. */
 export async function loadNote(a: Article): Promise<Note> {
-  const path = notePath(a.citekey);
+  const path = notePathOf(a);
+  await saving.get(path)?.catch(() => undefined);
   try {
     const item = await drive.getItemOrNull(path);
     if (!item) return { path, text: newNote(a), eTag: "" };
@@ -103,6 +109,16 @@ export async function loadNote(a: Article): Promise<Note> {
  * another device), throws drive.ConflictError so the caller can ask what to do.
  */
 export async function saveNote(note: Note, force = false): Promise<Note> {
+  const upload = uploadNote(note, force);
+  saving.set(note.path, upload);
+  try {
+    return await upload;
+  } finally {
+    if (saving.get(note.path) === upload) saving.delete(note.path);
+  }
+}
+
+async function uploadNote(note: Note, force: boolean): Promise<Note> {
   noteIndex.set(keyOf(note.path), note.text);
   const bytes = new TextEncoder().encode(note.text);
   try {
@@ -123,6 +139,14 @@ export async function saveNote(note: Note, force = false): Promise<Note> {
 export async function saveCopy(note: Note): Promise<void> {
   const when = new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
   await drive.upload(note.path.replace(/\.md$/, ` (copy ${when}).md`), new TextEncoder().encode(note.text));
+}
+
+/** Delete a note, here and where the files are. */
+export async function removeNote(path: string): Promise<void> {
+  const item = await drive.getItemOrNull(path);
+  if (item) await drive.removeItem(item.id);
+  await del(cacheKey(path));
+  noteIndex.delete(keyOf(path));
 }
 
 /** The part of the note written by hand, i.e. everything before "## Annotations". */
