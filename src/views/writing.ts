@@ -8,7 +8,7 @@ import * as drive from "../drive";
 import { NOTES_FOLDER, loadNote, removeNote, saveNote } from "../notes";
 import { PageNote } from "../pagenote";
 import type { Article } from "../db";
-import { cleanName, dailies, dayOf, fileUrl, firstWords, folderOf, freeNotes, initPictures, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, relink, resolve, retryPictures, searchPages, pageText, syncPages } from "../pages";
+import { cleanName, dailies, dayOf, fileUrl, firstWords, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
 
 type Tab = "dailies" | "notes";
 const MANY = 60;
@@ -42,7 +42,7 @@ export function initWriting(): void {
         <div class="writing-links"></div>
       </section>
     </div>`;
-  $("writing").innerHTML = part("dailies", "Dailies", `<button class="small" data-today>Today</button>`) + part("notes", "Notes", `<button class="small" data-new>+ Note</button>`);
+  $("writing").innerHTML = part("dailies", "Dailies", `<button class="small" data-today>Today</button>`) + part("notes", "Notes", `<div class="row"><button class="small ghost" data-new-drawing>+ Drawing</button><button class="small" data-new>+ Note</button></div>`);
   const onCite = (key: string) => void import("../notepopup").then((p) => p.openCited(key));
   daily = new DailyNote(box("dailies", ".writing-note"), { onCite, onText: () => renderLinks("dailies") }, (day) => {
     month = day.slice(0, 7);
@@ -67,6 +67,8 @@ export function initWriting(): void {
   );
   // Links to notes and files, wherever a note is shown.
   document.addEventListener("click", (e) => {
+    const img = (e.target as Element).closest?.<HTMLElement>("img.drawing[data-file]");
+    if (img) return void import("../drawing").then((d) => d.openShown(img.dataset.file!, img.closest<HTMLElement>("[data-note-path]")?.dataset.notePath ?? ""));
     const a = (e.target as Element).closest?.<HTMLElement>("a[data-note], a[data-file]");
     if (!a) return;
     e.preventDefault();
@@ -172,18 +174,19 @@ const more = (n: number) => (n > MANY ? `<p class="muted">Showing the first ${MA
 
 // ---------- Notes ----------
 
+const label = (path: string) => (isDrawing(path) ? `✎ ${nameOf(path).replace(/\.excalidraw$/i, "")}` : nameOf(path));
 const inNotes = (path: string) => path.slice(NOTES_FOLDER.length + 1);
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 function notesHtml(): string {
-  const all = freeNotes();
+  const all = [...freeNotes(), ...freeDrawings()];
   const q = query("notes");
   let html = "";
   if (form === "new") html += nameForm("Name, or folder/name", defaultFolder());
   if (problem) html += `<p class="warn">${esc(problem)}</p>`;
   if (q) {
     const hits = searchPages(all, q);
-    return html + (hits.length ? `<ul>${hits.slice(0, MANY).map((h) => row(h.path, nameOf(h.path), h.snippet || folderOf(inNotes(h.path)), h.path === page.path)).join("")}</ul>${more(hits.length)}` : `<p class="muted">No note has these words.</p>`);
+    return html + (hits.length ? `<ul>${hits.slice(0, MANY).map((h) => row(h.path, label(h.path), h.snippet || folderOf(inNotes(h.path)), h.path === page.path)).join("")}</ul>${more(hits.length)}` : `<p class="muted">No note has these words.</p>`);
   }
   if (!all.length) return `${html}<p class="muted">No notes yet. Press “+ Note”, or copy your Obsidian folders into <code>${NOTES_FOLDER}</code> in the app's folder. Notes about papers stay with their paper, in the library.</p>`;
   const tree = (folder: string): string => {
@@ -199,7 +202,7 @@ function notesHtml(): string {
           const open = openFolders.has(path) || !!page.path?.startsWith(`${path}/`);
           return `<details data-folder="${esc(path)}" ${open ? "open" : ""}><summary>${esc(f)} <span class="muted">${all.filter((p) => p.startsWith(`${path}/`)).length}</span></summary>${tree(path)}</details>`;
         })
-        .join("") + (notes.length ? `<ul>${notes.map((p) => row(p, nameOf(p), "", p === page.path)).join("")}</ul>` : "")
+        .join("") + (notes.length ? `<ul>${notes.map((p) => row(p, label(p), "", p === page.path)).join("")}</ul>` : "")
     );
   };
   return html + tree(NOTES_FOLDER);
@@ -305,6 +308,7 @@ function openLink(target: string, from: string): void {
   const name = target.replace(/#.*$/, "").trim();
   const day = dayOf(nameOf(path ?? name));
   if (path && isPaperNote(path)) return openPaper(path);
+  if (path && isDrawing(path)) return void openSketch(path);
   // From a paper's note or a map, the pop-up would stay over it.
   document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => d.querySelector<HTMLElement>("[data-close]")?.click());
   if (day) {
@@ -322,6 +326,11 @@ function openLink(target: string, from: string): void {
       render();
     }
   }
+}
+
+async function openSketch(path: string): Promise<void> {
+  await (await import("../drawing")).openDrawing(path);
+  if (app.openWriting) render();
 }
 
 function openPaper(path: string): void {
@@ -359,7 +368,7 @@ async function openFile(target: string, from: string): Promise<void> {
 // ---------- Clicks ----------
 
 async function onClick(e: Event): Promise<void> {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-earlier], [data-today], [data-path], [data-new], [data-rename], [data-delete], [data-back]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-earlier], [data-today], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back]");
   if (!el || !app.openWriting) return;
   const d = el.dataset;
   if (d.back !== undefined) return void reading(app.openWriting, false);
@@ -378,6 +387,7 @@ async function onClick(e: Event): Promise<void> {
       openPaper(d.path);
       return;
     }
+    if (isDrawing(d.path)) return openSketch(d.path);
     const day = [...dailies()].find(([, p]) => p === d.path)?.[0];
     if (day) {
       goTo("dailies");
@@ -386,6 +396,11 @@ async function onClick(e: Event): Promise<void> {
     }
     if (app.openWriting !== "notes") goTo("notes");
     return openPage(d.path);
+  }
+  if (d.newDrawing !== undefined) {
+    const { newDrawingPath } = await import("../drawing");
+    // In the folder itself: this one belongs to no note.
+    return openSketch(`${NOTES_FOLDER}/${defaultFolder()}${nameOf(newDrawingPath(""))}.md`);
   }
   if (d.new !== undefined || d.rename !== undefined) {
     const kind = d.new !== undefined ? "new" : "rename";

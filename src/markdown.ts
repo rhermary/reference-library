@@ -5,7 +5,7 @@ import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import { esc } from "./app";
 import { LINK, citeLabel, citedPaper } from "./cite";
-import { isImage, resolve } from "./pages";
+import { isDrawing, isImage, resolve } from "./pages";
 
 /** The note being drawn: links are looked up from its folder. */
 let notePath = "";
@@ -23,10 +23,10 @@ const marked = new Marked({
       },
       renderer(token) {
         const { target, label } = token as unknown as { target: string; label?: string };
-        if (!isImage(target)) return fileOrNote(target, label);
+        if (!isImage(target) && !isDrawing(target)) return fileOrNote(target, label);
         // ![[picture.png|300]] is 300 pixels wide.
         const width = /^(\d+)(x\d+)?$/.exec(label ?? "")?.[1];
-        return `<img data-file="${esc(target)}" alt="${esc(width ? target : (label ?? target))}" ${width ? `width="${width}"` : ""}>`;
+        return `<img data-file="${esc(target)}" ${isDrawing(target) ? 'class="drawing" title="Open the drawing"' : ""} alt="${esc(width ? target : (label ?? target))}" ${width ? `width="${width}"` : ""}>`;
       },
     },
     {

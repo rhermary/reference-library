@@ -4,7 +4,7 @@ import type { EditorView } from "@codemirror/view";
 import { esc } from "./app";
 import type { Article } from "./db";
 import { ConflictError } from "./drive";
-import { createEditor, insertFiles, textOf } from "./editor";
+import { createEditor, insertDrawing, insertFiles, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { loadNote, saveCopy, saveNote, type Note } from "./notes";
 import { pageSaved } from "./pages";
@@ -36,6 +36,7 @@ export class PageNote {
         <h3></h3>
         ${options.tools ?? ""}
         <label class="button small ghost" title="Add images or files">Attach<input type="file" multiple data-attach hidden /></label>
+        <button class="small ghost" data-draw title="Add a drawing">Draw</button>
         <button class="small ghost" data-mode>Preview</button>
       </div>
       <div class="warn" data-conflict hidden></div>
@@ -147,6 +148,10 @@ export class PageNote {
       return;
     }
     if (t instanceof HTMLInputElement && t.type === "checkbox" && t.closest(".note-preview")) return this.tick([...this.part(".note-preview").querySelectorAll("input[type=checkbox]")].indexOf(t));
+    if (t.closest("[data-draw]") && this.view) {
+      this.preview(false);
+      return insertDrawing(this.view, this.path!);
+    }
     if (t.closest("[data-mode]")) {
       this.preview(!!this.part(".note-preview").hidden);
       this.focus();

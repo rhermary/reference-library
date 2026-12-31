@@ -76,7 +76,13 @@ export async function dailyPath(day: string): Promise<string> {
 // ---------- Notes ----------
 
 /** Free notes: everything in Notes/ but the notes of papers. */
-export const freeNotes = (): string[] => [...files.keys()].filter((p) => isNote(p) && under(p, NOTES_FOLDER) && !isPaperNote(p));
+export const freeNotes = (): string[] => [...files.keys()].filter((p) => isNote(p) && !isDrawing(p) && under(p, NOTES_FOLDER) && !isPaperNote(p));
+
+/** Drawings with a place of their own among the notes: the others are in the attachments of a note. */
+export const freeDrawings = (): string[] => [...files.keys()].filter((p) => isDrawing(p) && under(p, NOTES_FOLDER) && !/\/attachments\//i.test(p));
+
+/** Of a drawing, only the texts are of use here. */
+const kept = (path: string, text: string) => (isDrawing(path) ? text.replace(/^(?:%%[ \t]*\n)?#+ Drawing[ \t]*$[\s\S]*/m, "") : text);
 
 export const pageText = (path: string): string => (isTop(path) ? noteIndex.get(nameOf(path)) : files.get(path)?.text) ?? "";
 
@@ -100,7 +106,7 @@ export async function syncPages(): Promise<void> {
       const entry = files.get(f.path);
       try {
         const text = new TextDecoder().decode(await drive.downloadById(f.id));
-        if (entry) entry.text = text;
+        if (entry) entry.text = kept(f.path, text);
       } catch {
         // Looked at again next time.
         if (entry) entry.modified = "";
@@ -121,7 +127,7 @@ export function pageSaved(path: string, text: string): void {
   if (![DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER].some((f) => under(path, f))) return;
   const isNew = !files.has(path);
   // Without a date, its text is read again at the next sync.
-  files.set(path, { id: files.get(path)?.id ?? "", modified: "", text: isTop(path) ? undefined : text });
+  files.set(path, { id: files.get(path)?.id ?? "", modified: "", text: isTop(path) ? undefined : kept(path, text) });
   void keepIndex();
   if (isNew) pagesHooks.changed();
 }
@@ -204,6 +210,8 @@ export function relink(text: string, from: string, old: string, now: string): st
 
 export const isImage = (name: string): boolean => /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(name.replace(/#.*$/, ""));
 
+export const isDrawing = (name: string): boolean => /\.excalidraw(\.md)?$/i.test(name.replace(/#.*$/, ""));
+
 const TYPES: Record<string, string> = { svg: "image/svg+xml", jpg: "image/jpeg", pdf: "application/pdf" };
 const typeOf = (path: string) => {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -218,14 +226,32 @@ const urls = new Map<string, { modified: string; url: Promise<string> }>();
 /** A link to a file's content, for this page only. */
 export function fileUrl(target: string, from: string): Promise<string> {
   // Until the list is there: where the app and Obsidian put attachments.
-  const path = resolve(target, from) ?? tidy(`${folderOf(from)}/${ATTACHMENTS}/${target}`);
+  const path = resolve(target, from) ?? tidy(`${attachmentsOf(from)}/${target}${/\.excalidraw$/i.test(target) ? ".md" : ""}`);
   const modified = files.get(path)?.modified ?? "";
   const had = urls.get(path);
   if (had && had.modified === modified) return had.url;
-  const url = readFile(path, modified).then((bytes) => URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: typeOf(path) })));
+  const content = isDrawing(path)
+    ? import("./drawing").then((d) => d.picture(path))
+    : readFile(path, modified).then((bytes) => new Blob([bytes as Uint8Array<ArrayBuffer>], { type: typeOf(path) }));
+  const url = content.then((blob) => URL.createObjectURL(blob));
   urls.set(path, { modified, url });
   url.catch(() => urls.delete(path));
   return url;
+}
+
+/** A file changed: read it again, and draw it again where it is shown. */
+export function forget(path: string): void {
+  urls.delete(path);
+  for (const img of document.querySelectorAll<HTMLImageElement>("img[data-file][src]")) {
+    if (resolve(img.dataset.file!, img.closest<HTMLElement>("[data-note-path]")?.dataset.notePath ?? "") === path) img.removeAttribute("src");
+  }
+  fill();
+}
+
+/** Where the files of a note go. */
+function attachmentsOf(notePath: string): string {
+  const folder = folderOf(notePath);
+  return nameOf(folder).toLowerCase() === ATTACHMENTS ? folder : `${folder}/${ATTACHMENTS}`;
 }
 
 async function readFile(path: string, modified: string): Promise<Uint8Array> {
@@ -265,7 +291,7 @@ export async function attach(notePath: string, file: File): Promise<string> {
     const name = `${base}${n ? ` ${n}` : ""}${ext}`;
     // Links go by name, so it must be the only file with it.
     if (names.has(name.toLowerCase())) continue;
-    const path = `${folderOf(notePath)}/${ATTACHMENTS}/${name}`;
+    const path = `${attachmentsOf(notePath)}/${name}`;
     try {
       const item = await drive.upload(path, bytes, "new");
       files.set(path, { id: item.id, modified: item.lastModifiedDateTime });

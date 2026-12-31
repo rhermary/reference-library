@@ -803,3 +803,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 .note-link { text-decoration: none; }
 .note-link.missing { opacity: .75; text-decoration: underline dashed; text-underline-offset: 3px; }
 .cm-picture { display: inline-block; max-width: 100%; max-height: 24rem; vertical-align: top; border-radius: 4px; }
+img.drawing { cursor: pointer; }
+
+/* A drawing, over everything */
+#drawing { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: none; background: var(--page); color: var(--text); }
+#drawing[open] { display: flex; flex-direction: column; }
+#drawing iframe { flex: 1; width: 100%; border: none; }

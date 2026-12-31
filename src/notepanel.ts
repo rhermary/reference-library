@@ -7,7 +7,7 @@ import type { EditorView } from "@codemirror/view";
 import { commit, esc, lib } from "./app";
 import { copyId, REMOVED, type Shown } from "./carry";
 import type { Article, Highlight } from "./db";
-import { createEditor, insertFiles, textOf } from "./editor";
+import { createEditor, insertDrawing, insertFiles, textOf } from "./editor";
 import { clickedCite, renderMarkdown } from "./markdown";
 import { body, loadNote, notePathOf, parseAnnotations, saveCopy, saveNote, withAnnotations, type Note } from "./notes";
 import { ConflictError } from "./drive";
@@ -87,6 +87,7 @@ export class NotePanel {
       <div class="note-tools row">
         <button class="ghost small note-mode">Preview</button>
         <label class="button small ghost" title="Add images or files">Attach<input type="file" multiple class="note-attach" hidden /></label>
+        <button class="ghost small note-draw" title="Add a drawing">Draw</button>
         <span class="muted small note-path">${esc(notePathOf(a))}</span>
         <span class="muted small note-state">Loading…</span>
       </div>
@@ -106,6 +107,11 @@ export class NotePanel {
       if (!this.view || !files.length) return;
       this.setPreview(false);
       void insertFiles(this.view, files, notePathOf(a), (t) => this.setState(t));
+    };
+    this.$("note-draw").onclick = () => {
+      if (!this.view) return;
+      this.setPreview(false);
+      void insertDrawing(this.view, notePathOf(a));
     };
     this.$("note-preview").onclick = (e) => {
       const key = clickedCite(e.target);

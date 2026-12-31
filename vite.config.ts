@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 
 /**
@@ -13,7 +13,21 @@ function offline(): Plugin {
     apply: "build",
     enforce: "post",
     generateBundle(_, bundle) {
-      const files = ["./", ...Object.keys(bundle).filter((f) => f !== "index.html"), ...readdirSync("public")];
+      // Everything the app and the drawings need, but not Excalidraw's translations and diagrams
+      // from text (150 files): those are fetched if they are ever used.
+      const needed = new Set<string>();
+      const visit = (name: string) => {
+        const c = bundle[name];
+        if (needed.has(name) || c?.type !== "chunk") return;
+        needed.add(name);
+        c.imports.forEach(visit);
+        for (const d of c.dynamicImports) {
+          const to = bundle[d];
+          if (to?.type === "chunk" && !to.moduleIds.some((id) => /excalidraw\/dist\/\w+\/locales\/|\/mermaid-to-excalidraw\/|\/mermaid\//.test(id))) visit(d);
+        }
+      };
+      for (const [name, c] of Object.entries(bundle)) if (c.type === "chunk" && c.isEntry) visit(name);
+      const files = ["./", ...Object.keys(bundle).filter((f) => f !== "index.html" && (bundle[f].type === "asset" || needed.has(f))), ...readdirSync("public")];
       const version = createHash("sha256")
         .update(JSON.stringify(Object.values(bundle).map((f) => (f.type === "chunk" ? f.code : f.source.toString()))))
         .digest("hex")
@@ -34,7 +48,7 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
   e.respondWith(
     request.mode === "navigate"
-      ? fetch(request).catch(() => caches.match("./", { ignoreVary: true }))
+      ? fetch(request).catch(async () => (await caches.match(request, { ignoreVary: true })) ?? caches.match("./", { ignoreVary: true }))
       : caches.match(request, { ignoreVary: true }).then((hit) => hit ?? fetch(request)),
   );
 });
@@ -44,9 +58,34 @@ self.addEventListener("fetch", (e) => {
   };
 }
 
+const FONTS = "node_modules/@excalidraw/excalidraw/dist/prod/fonts";
+
+/** Excalidraw's fonts, served by the app. Not Xiaolai: 13 MB, for Chinese and Japanese only. */
+function drawingFonts(): Plugin {
+  const names = readdirSync(FONTS, { recursive: true, encoding: "utf8" })
+    .map((f) => f.replace(/\\/g, "/"))
+    .filter((f) => f.endsWith(".woff2") && !f.startsWith("Xiaolai/"));
+  return {
+    name: "drawing-fonts",
+    generateBundle() {
+      for (const f of names) this.emitFile({ type: "asset", fileName: `excalidraw/fonts/${f}`, source: readFileSync(`${FONTS}/${f}`) });
+    },
+    configureServer(server) {
+      server.middlewares.use("/excalidraw/fonts", (req, res, next) => {
+        const f = names.find((n) => req.url === `/${n}`);
+        if (!f) return next();
+        res.setHeader("Content-Type", "font/woff2");
+        res.end(readFileSync(`${FONTS}/${f}`));
+      });
+    },
+  };
+}
+
 // BASE_PATH is set by the GitHub Pages workflow (e.g. "/reference-library/").
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [offline()],
+  plugins: [drawingFonts(), offline()],
+  build: { rolldownOptions: { input: ["index.html", "draw.html"] } },
+  optimizeDeps: { entries: ["index.html", "draw.html"] },
   server: { port: 5173 },
 });

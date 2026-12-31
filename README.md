@@ -37,6 +37,8 @@ The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 - **Dailies:** `dailies/2024/09_Sep/24-09-18.md`. New days follow the same layout. Notes made earlier in `Daily/YYYY-MM-DD.md` still show.
 - **Notes:** any folders inside `Notes/`, such as `Notes/2025/Report Metric.md`. A file directly in `Notes/` named after a citekey is the note of that paper, and stays with it.
 - **Images and files:** paste or drop them in a note, or press **Attach**. They go in an `attachments` folder next to the note, and are written as in Obsidian, `![[Pasted image 20250606155512.png]]`.
+- **Drawings:** press **Draw** in a note, or **+ Drawing** in the Notes tab, for a drawing made with Excalidraw. Click a drawing in a note to change it.
+  They are `.excalidraw.md` files, the format of Obsidian's Excalidraw plugin, and existing ones open too. Chinese and Japanese in drawings use a font that is downloaded from Excalidraw's own server.
 - **Links:** type `[[` to link a note. Notes that link to the open one are listed under it, and renaming a note updates the links to it.
 
 ## Fast screening

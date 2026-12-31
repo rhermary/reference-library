@@ -20,7 +20,7 @@ import {
 } from "@codemirror/view";
 import { lib } from "./app";
 import { LINK, citeLabel, citeLink, citedPaper } from "./cite";
-import { attach, isImage, linkable } from "./pages";
+import { attach, isDrawing, isImage, linkable, nameOf } from "./pages";
 
 class CiteWidget extends WidgetType {
   constructor(
@@ -90,7 +90,7 @@ class PictureWidget extends WidgetType {
   }
   toDOM(view: EditorView) {
     const img = document.createElement("img");
-    img.className = "cm-picture";
+    img.className = isDrawing(this.target) ? "cm-picture drawing" : "cm-picture";
     img.dataset.file = this.target;
     img.alt = this.target;
     if (this.width) img.width = Number(this.width);
@@ -101,7 +101,7 @@ class PictureWidget extends WidgetType {
 
 const pictureMatcher = new MatchDecorator({
   regexp: new RegExp(`!${LINK.source}`, "g"),
-  decoration: (m) => (isImage(m[1]) ? Decoration.replace({ widget: new PictureWidget(m[1], /^\d+/.exec(m[2] ?? "")?.[0] ?? "") }) : null),
+  decoration: (m) => (isImage(m[1]) || isDrawing(m[1]) ? Decoration.replace({ widget: new PictureWidget(m[1], /^\d+/.exec(m[2] ?? "")?.[0] ?? "") }) : null),
 });
 
 /** Pictures in the text, which Backspace removes whole. */
@@ -118,17 +118,33 @@ const pictures = ViewPlugin.fromClass(
   { decorations: (p) => p.set, provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.set ?? Decoration.none) },
 );
 
+/** Write something on a line of its own, where the cursor is. */
+function insertLine(view: EditorView, text: string): void {
+  const { from, to } = view.state.selection.main;
+  const insert = `${from && view.state.sliceDoc(from - 1, from) !== "\n" ? "\n" : ""}${text}\n`;
+  view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true });
+}
+
+/** The cursor was never put anywhere: add at the end. */
+function ready(view: EditorView): void {
+  if (!view.hasFocus && !view.state.selection.main.to) view.dispatch({ selection: { anchor: view.state.doc.length } });
+}
+
+/** Make a drawing and show it where the cursor is. */
+export async function insertDrawing(view: EditorView, notePath: string): Promise<void> {
+  ready(view);
+  const { newDrawingPath, openDrawing } = await import("./drawing");
+  const path = newDrawingPath(notePath);
+  if (await openDrawing(path)) insertLine(view, `![[${nameOf(path)}]]`);
+}
+
 /** Put files next to the note and show them where the cursor is. */
 export async function insertFiles(view: EditorView, files: File[], notePath: string, say: (text: string) => void): Promise<void> {
-  // The cursor was never put anywhere: they go at the end.
-  if (!view.hasFocus && !view.state.selection.main.to) view.dispatch({ selection: { anchor: view.state.doc.length } });
+  ready(view);
   for (const [i, file] of files.entries()) {
     say(files.length > 1 ? `Adding file ${i + 1} of ${files.length}…` : "Adding the file…");
     try {
-      const text = await attach(notePath, file);
-      const { from, to } = view.state.selection.main;
-      const insert = `${from && !files[i - 1] && view.state.sliceDoc(from - 1, from) !== "\n" ? "\n" : ""}${text}\n`;
-      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true });
+      insertLine(view, await attach(notePath, file));
     } catch (err) {
       return say(`${file.name || "The file"} was not added: ${(err as Error).message}`);
     }
