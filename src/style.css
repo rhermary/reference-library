@@ -953,6 +953,8 @@ img.drawing { cursor: pointer; }
 #open-tabs [data-tab], #tabs-menu [data-tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: 0 .1rem 0 .6rem; text-align: left; }
 #open-tabs [data-tab] span, #tabs-menu [data-tab] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #open-tabs .on [data-tab], #tabs-menu .on [data-tab] { font-weight: 600; }
+/* A note only looked at, as in VS Code. */
+#open-tabs .preview [data-tab] span, #tabs-menu .preview [data-tab] span { font-style: italic; }
 #open-tabs .icon, #tabs-menu .icon { flex: none; width: 1.05rem; height: 1.05rem; }
 #open-tabs [data-close-tab], #tabs-menu [data-close-tab] { flex: none; width: 1.8rem; padding: 0; font-size: .75rem; color: var(--muted); }
 #open-tabs [data-close-tab]:hover, #tabs-menu [data-close-tab]:hover { color: var(--text); }

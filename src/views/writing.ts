@@ -55,7 +55,7 @@ export function initWriting(): void {
     month = day.slice(0, 7);
     render();
   });
-  page = new PageNote(box("notes", ".writing-note"), { onCite, onText: () => renderLinks("notes"), tools: `<button class="small ghost" data-rename>Rename</button><button class="small ghost" data-delete>Delete</button>` });
+  page = new PageNote(box("notes", ".writing-note"), { onCite, onText: () => renderLinks("notes"), onChange: () => page.path && tabs.keep(tabs.fileTab("note", page.path).id), tools: `<button class="small ghost" data-rename>Rename</button><button class="small ghost" data-delete>Delete</button>` });
   $("writing").addEventListener("click", (e) => void onClick(e));
   const finder = $("writing").querySelector<HTMLElement>("[data-tab=dailies] > aside")!;
   $("writing").addEventListener("input", (e) => {
@@ -288,15 +288,16 @@ async function openInTab(day: string): Promise<void> {
   drop(null);
   const path = await dailyPath(day);
   await showNote(path);
+  tabs.keep(tabs.fileTab("note", path).id);
 }
 
-/** Open a note in its tab. */
+/** Open a note in its tab. One that is only looked at leaves it to the next. */
 async function openPage(path: string, { write = false } = {}): Promise<void> {
   form = null;
   problem = "";
   const day = dayOfPath(path);
   const name = day ? shortDay(day, true) : nameOf(path);
-  tabs.opened({ ...tabs.fileTab("note", path), title: name });
+  tabs.opened({ ...tabs.fileTab("note", path), title: name, preview: !write });
   // A daily isn't in the list of notes.
   alone(!!day);
   reading("notes", true);

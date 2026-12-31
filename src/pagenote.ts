@@ -15,6 +15,8 @@ export interface PageOptions {
   onCite: (key: string) => void;
   /** Buttons before the note's own. */
   tools?: string;
+  /** The text was changed here. */
+  onChange?: () => void;
   /** The note was saved, or read. */
   onText?: () => void;
 }
@@ -180,6 +182,7 @@ export class PageNote {
   }
 
   private touch(): void {
+    this.options.onChange?.();
     this.dirty = true;
     this.say("Unsaved");
     window.clearTimeout(this.timer);
