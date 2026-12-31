@@ -54,6 +54,14 @@ async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: str
   return { bytes, webUrl: drive.openInOneDrive(item) };
 }
 
+/** Delete a PDF, and this device's copy of it. */
+export async function removePdf(path: string): Promise<void> {
+  const item = await drive.getItemOrNull(path);
+  if (!item) return;
+  await drive.removeItem(item.id);
+  await del(`pdf:${item.id}`);
+}
+
 export function showViewer(title: string): void {
   $("viewer").hidden = false;
   $("viewer-title").textContent = title;

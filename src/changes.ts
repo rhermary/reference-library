@@ -1,8 +1,8 @@
 // The small file that holds everything changed in the app.
 //
 // The reference database is 30+ MB and only changes after a crawl, so the app
-// never writes it. Statuses, tags, projects, highlights, PDF records and added papers
-// are saved as a list of changes in a JSON file next to it, and re-applied on top
+// never writes it. Statuses, tags, projects, highlights, PDF records, papers to review
+// and added papers are saved as a list of changes in a JSON file next to it, and re-applied on top
 // of the database each time it is opened.
 
 import type { Change } from "./db";
@@ -49,6 +49,10 @@ function replaceKey(c: Change): string | null {
       return JSON.stringify([c.kind, c.highlight.id]);
     case "highlight-delete":
       return JSON.stringify([c.kind, c.id]);
+    case "review":
+      return JSON.stringify([c.kind, c.review.id]);
+    case "review-delete":
+      return JSON.stringify([c.kind, c.id]);
     case "highlight-edit":
       // An edit may set only the colour or only the comment.
       return JSON.stringify([c.kind, c.id, c.color !== undefined, c.comment !== undefined]);
@@ -78,13 +82,14 @@ export function compact(changes: Change[]): Change[] {
   const last = new Map<string, number>();
   const deleted = new Map<string, number>();
   changes.forEach((c, i) => {
-    if (c.kind === "highlight-delete") deleted.set(c.id, i);
+    if (c.kind === "highlight-delete" || c.kind === "review-delete") deleted.set(c.id, i);
     const key = replaceKey(c);
     if (key) last.set(key, i);
   });
   const seen = new Set<string>();
   return changes.filter((c, i) => {
-    // The deletion itself is kept: the database may hold the highlight too.
+    // The deletion itself is kept: the database may hold the highlight or review too.
+    if (c.kind === "review" && i < (deleted.get(c.review.id) ?? -1)) return false;
     if (c.kind === "highlight" && i < (deleted.get(c.highlight.id) ?? -1)) return false;
     if (c.kind === "highlight-edit" && i < (deleted.get(c.id) ?? -1)) return false;
     const key = replaceKey(c);

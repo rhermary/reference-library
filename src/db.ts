@@ -9,6 +9,7 @@
 //   venues           short and long names of venues
 //   venue_aliases    former names of a venue, so that papers recorded under them follow
 //   venue_dates      deadlines and conference dates entered in the app, for the calendar
+//   reviews          papers to review for a conference; they are not part of the library
 //   citekey_renames  citekeys changed by tools/unique_citekeys.py
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
@@ -39,6 +40,27 @@ export interface Article {
   pdf_source_detail: string | null;
   /** Project names, joined with "\u001f". */
   projects: string | null;
+  /** Where its note is and what a new one starts with, when it isn't Notes/<citekey>.md. */
+  note_path?: string;
+  note_start?: string;
+}
+
+/** A submission the user was asked to review. Confidential: kept out of the library and never looked up online. */
+export interface Review {
+  id: string;
+  title: string;
+  venue: string;
+  year: number;
+  /** The conference's number for the paper. */
+  number: string;
+  /** YYYY-MM-DD, or "" when not known. */
+  due: string;
+  status: "todo" | "started" | "submitted";
+  link: string;
+  /** Its files without the extension: <base>.pdf and <base>.md. Doesn't change once chosen. */
+  base: string;
+  pdf: boolean;
+  added: string;
 }
 
 export interface Status {
@@ -112,6 +134,9 @@ export type Change =
   | { kind: "venue"; short: string; name: string; was?: string }
   /** The dates of a venue in one year. Without any date, the ones entered before are removed. */
   | ({ kind: "venue-dates" } & OwnDates)
+  /** Add a paper to review, or replace all that is known about it. */
+  | { kind: "review"; review: Review }
+  | { kind: "review-delete"; id: string }
   | { kind: "project"; name: string }
   | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
 
@@ -215,6 +240,9 @@ export class Library {
       CREATE TABLE IF NOT EXISTS venue_dates(
         venue TEXT, year INTEGER, abstract TEXT, paper TEXT, start TEXT, end TEXT, place TEXT, link TEXT,
         PRIMARY KEY(venue, year));
+      CREATE TABLE IF NOT EXISTS reviews(
+        id TEXT PRIMARY KEY, title TEXT, venue TEXT, year INTEGER, number TEXT, due TEXT,
+        status TEXT, link TEXT, base TEXT, pdf INTEGER, added TEXT);
     `);
     for (const [short, name] of Object.entries(LONG_NAMES)) {
       // Not one that was renamed to something else.
@@ -441,6 +469,14 @@ export class Library {
     ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
   }
 
+  /** Papers to review, the first deadline first. */
+  reviews(): Review[] {
+    return this.rows<Record<string, SqlValue>>("SELECT * FROM reviews ORDER BY due = '', due, venue, number, added").map((r) => ({
+      ...(r as unknown as Review),
+      pdf: !!r.pdf,
+    }));
+  }
+
   byCitekey(citekey: string): Article | undefined {
     return this.rows<Article>(`${Library.SELECT} WHERE a.citekey = ? LIMIT 1`, [citekey])[0];
   }
@@ -650,6 +686,18 @@ export class Library {
         break;
       case "venue-dates":
         this.setVenueDates(change);
+        break;
+      case "review": {
+        const r = change.review;
+        this.db.run(
+          `INSERT OR REPLACE INTO reviews (id, title, venue, year, number, due, status, link, base, pdf, added)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [r.id, r.title, r.venue, r.year, r.number, r.due, r.status, r.link, r.base, r.pdf ? 1 : 0, r.added],
+        );
+        break;
+      }
+      case "review-delete":
+        this.db.run("DELETE FROM reviews WHERE id = ?", [change.id]);
         break;
       case "project":
         this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.name]);

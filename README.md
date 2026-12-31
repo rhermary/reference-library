@@ -10,7 +10,7 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 - **Storage:** files are read and written in OneDrive through Microsoft Graph.
 - **Database:** SQLite runs in the browser (sql.js / WebAssembly). The app only reads
   `database.sqlite`. It is cached in the browser and downloaded again only when you replace it.
-- **Your changes:** statuses, tags, projects, highlights, PDF records and added papers are saved in
+- **Your changes:** statuses, tags, projects, highlights, PDF records, papers to review and added papers are saved in
   `database.changes.json`, next to the database, and applied on top of it when the app opens.
   Unsaved changes are stored locally too.
 - **Safe saves:** uploads use `If-Match`. If another device saved in the meantime,
@@ -68,17 +68,30 @@ under **Topics to explore**, where **+** makes a new one. Drop PDFs on a topic's
 On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
+## Papers to review
+
+**Reviewing > Papers to review** in the sidebar lists the submissions a conference asked you to review, with their deadline and status.
+Drop their PDFs on that page, or press **+** next to Reviewing, then give the conference and the deadline once for all of them.
+**Open** shows the PDF next to your review, which starts with the usual sections. **Copy review** copies it for the conference's
+website, without your highlights and what is under *Private notes*.
+
+Submissions are confidential, so they stay apart from the library: they are not in its lists, search or maps, and their titles are
+never looked up online. Their titles are in `database.changes.json`, and in copies of the database
+made by the app or `merge_changes.py`, so think of that before sharing one. A PDF marked "confidential review copy" that you drop elsewhere isn't looked up either.
+The files are `Reviews/<VENUE>-<YEAR>/<number>.pdf` and `.md`; they stay there if you correct the conference later.
+**Delete** removes the PDF, the review and its highlights.
+
 ## Working in a local folder
 
 In Chrome or Edge on a computer, **Open a folder** (on the start page, or in Settings) works on a copy
 of the app folder without OneDrive or a sign-in. The folder is laid out like the one in OneDrive:
 
 ```
-database.sqlite   database.changes.json   PDFs/   Notes/   Maps/
+database.sqlite   database.changes.json   PDFs/   Notes/   Maps/   Reviews/
 ```
 
 Everything is saved in that folder and nowhere else. It is not synced with OneDrive: copy
-`database.changes.json`, `Notes/` and `Maps/` back yourself if you want the changes there.
+`database.changes.json`, `Notes/`, `Maps/` and `Reviews/` back yourself if you want the changes there.
 Brave needs `brave://flags/#file-system-access-api` turned on. Safari and Firefox don't let web apps write to a folder.
 
 After the first visit the app itself also opens without internet, so a local folder works fully offline.

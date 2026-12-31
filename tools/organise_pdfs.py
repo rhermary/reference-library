@@ -270,6 +270,8 @@ def scan(root: Path) -> list[Path]:
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+        if Path(dirpath) == root and "Reviews" in dirnames:
+            dirnames.remove("Reviews")  # papers to review, kept by the app
         if Path(dirpath).name == "_Scratch":
             dirnames[:] = []  # topics made in the app: their PDFs stay there until added
         for f in filenames:
