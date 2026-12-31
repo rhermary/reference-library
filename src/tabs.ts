@@ -230,6 +230,12 @@ const PAGES: Record<Main["page"], [IconName, string]> = {
   reviews: ["reviews", "Reviews"],
   calendar: ["dailies", "Calendar"],
 };
+/** Room for a tab, in pixels (the widths in style.css). */
+const PAGE_WIDTH = 150;
+const MAP_WIDTH = 165;
+const DOC_WIDTH = 165;
+const MORE_WIDTH = 75;
+const NARROW = 480;
 const ICONS: Record<Tab["kind"], IconName> = { paper: "paper", map: "project", note: "notes" };
 
 export function drawTabs(): void {
@@ -241,37 +247,82 @@ export function drawTabs(): void {
   }
   const { page, of } = main ?? currentMain();
   const [name, label] = PAGES[page];
-  const tab = (id: string | null, sign: IconName, title: string, more: string) =>
-    `<li ${id === active ? 'class="on"' : ""}><button data-tab="${esc(id)}" title="${esc(title)}" ${id === active ? 'aria-current="page"' : ""}>${icon(sign)}<span>${esc(title)}</span></button>${more}</li>`;
-  const html =
-    tab(null, name, (page === "project" && of) || label, "") +
-    list.map((t) => tab(t.id, ICONS[t.kind], t.title, `<button data-close-tab="${esc(t.id)}" aria-label="Close ${esc(t.title)}">✕</button>`)).join("");
-  if (html === drawn) return;
-  drawn = html;
   const bar = $("open-tabs");
+  const { places, docs, hidden } = split(bar.clientWidth);
+  const tab = (id: string | null, sign: IconName, title: string) =>
+    `<li ${id === active ? 'class="on"' : ""}><button data-tab="${esc(id)}" title="${esc(title)}" ${id === active ? 'aria-current="page"' : ""}>${icon(sign)}<span>${esc(title)}</span></button>${
+      id ? `<button data-close-tab="${esc(id)}" aria-label="Close ${esc(title)}">✕</button>` : ""
+    }</li>`;
+  const row = (t: Tab) => tab(t.id, ICONS[t.kind], t.title);
+  const html = `<ul class="places" aria-label="Pages and maps">${tab(null, name, (page === "project" && of) || label)}${places.map(row).join("")}</ul>
+    ${docs.length ? `<ul class="docs" aria-label="Papers and notes">${docs.map(row).join("")}</ul>` : ""}
+    ${list.length > 1 ? `<button id="tabs-more" class="small ghost" popovertarget="tabs-menu" aria-label="All open tabs${hidden ? `, ${hidden} not shown` : ""}">${hidden ? `+${hidden}` : ""}<i></i></button>` : ""}`;
+  const group = (title: string, tabs: Tab[]) => (tabs.length ? `<h3>${title}</h3><ul>${tabs.map(row).join("")}</ul>` : "");
+  const menu =
+    group("Maps", list.filter((t) => t.kind === "map")) +
+    group("Papers", list.filter((t) => t.kind === "paper")) +
+    group("Notes", list.filter((t) => t.kind === "note")) +
+    (list.some(isDoc) ? `<button class="small ghost" data-close-docs>Close all papers and notes</button>` : "");
+  if (html + menu === drawn) return;
+  drawn = html + menu;
   const focused = bar.contains(document.activeElement);
-  const left = bar.scrollLeft;
-  bar.innerHTML = `<ul>${html}</ul>`;
-  bar.scrollLeft = left;
-  const on = bar.querySelector<HTMLElement>("[aria-current]");
-  on?.parentElement!.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (focused) on?.focus({ preventScroll: true });
+  bar.innerHTML = html;
+  $("tabs-menu").innerHTML = menu;
+  if (list.length < 2) $("tabs-menu").hidePopover();
+  if (focused) bar.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+}
+
+const isDoc = (t: Tab) => t.kind !== "map";
+
+/** The tabs there is room for, in two groups. The ones used longest ago are left to the menu. */
+function split(width: number): { places: Tab[]; docs: Tab[]; hidden: number } {
+  const last = [...list].sort((a, b) => recent.lastIndexOf(b.id) - recent.lastIndexOf(a.id));
+  const maps = last.filter((t) => !isDoc(t));
+  const papers = last.filter(isDoc);
+  const room = width - PAGE_WIDTH - MORE_WIDTH;
+  // On a phone, only the present one.
+  const narrow = width < NARROW;
+  const nMaps = narrow ? Number(maps[0]?.id === active) : Math.min(maps.length, Math.max(1, Math.floor((room * (papers.length ? 0.4 : 1)) / MAP_WIDTH)));
+  const nDocs = narrow ? Number(!!papers.length && (papers[0].id === active || active === null)) : Math.max(1, Math.floor((room - nMaps * MAP_WIDTH) / DOC_WIDTH));
+  const shown = new Set([...maps.slice(0, nMaps), ...papers.slice(0, nDocs)]);
+  // In the order they were opened.
+  const places = list.filter((t) => shown.has(t) && !isDoc(t));
+  const docs = list.filter((t) => shown.has(t) && isDoc(t));
+  return { places, docs, hidden: list.length - shown.size };
+}
+
+async function closeDocs(): Promise<void> {
+  const place = [...recent].reverse().find((id) => id === null || find(id)?.kind === "map") ?? null;
+  if (activeTab() && isDoc(activeTab()!)) await activate(place);
+  for (const t of list.filter(isDoc)) await close(t.id);
 }
 
 export function initTabs(): void {
-  const bar = $("open-tabs");
-  bar.addEventListener("click", (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tab], [data-close-tab]");
-    if (!el) return;
-    document.body.classList.remove("nav-open");
-    if (el.dataset.closeTab !== undefined) return void close(el.dataset.closeTab);
-    const id = el.dataset.tab || null;
-    if (id !== active) void activate(id);
+  const menu = $("tabs-menu");
+  for (const box of [$("open-tabs"), menu]) {
+    box.addEventListener("click", (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tab], [data-close-tab], [data-close-docs]");
+      if (!el) return;
+      document.body.classList.remove("nav-open");
+      // Several can be closed from the menu.
+      if (el.dataset.closeTab !== undefined) return void close(el.dataset.closeTab);
+      menu.hidePopover();
+      if (el.dataset.closeDocs !== undefined) return void closeDocs();
+      const id = el.dataset.tab || null;
+      if (id !== active) void activate(id);
+    });
+    // The middle button closes a tab, as in a browser.
+    box.addEventListener("mousedown", (e) => e.button === 1 && e.preventDefault());
+    box.addEventListener("auxclick", (e) => {
+      const id = (e.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
+      if (e.button === 1 && id) void close(id);
+    });
+  }
+  menu.addEventListener("beforetoggle", (e) => {
+    if ((e as ToggleEvent).newState !== "open") return;
+    const r = $("tabs-more").getBoundingClientRect();
+    menu.style.top = `${r.bottom + 6}px`;
+    menu.style.right = `${Math.max(8, Math.min(document.documentElement.clientWidth - r.right, document.documentElement.clientWidth - 340))}px`;
   });
-  // The middle button closes a tab, as in a browser.
-  bar.addEventListener("mousedown", (e) => e.button === 1 && e.preventDefault());
-  bar.addEventListener("auxclick", (e) => {
-    const id = (e.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
-    if (e.button === 1 && id) void close(id);
-  });
+  new ResizeObserver(() => !$("library").hidden && drawTabs()).observe($("open-tabs"));
 }

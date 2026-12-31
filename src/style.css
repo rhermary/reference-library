@@ -921,23 +921,43 @@ img.drawing { cursor: pointer; }
 @media (max-width: 760px) { .project-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (pointer: coarse) { #project input { font-size: 16px; } }
 
-/* Open tabs: the page of the sidebar, then papers, maps and notes */
-#open-tabs { flex: 1; min-width: 0; align-self: stretch; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-#open-tabs::-webkit-scrollbar { display: none; }
-#open-tabs ul { display: flex; height: 100%; margin: 0; padding: 0; list-style: none; }
-#open-tabs li { flex: 0 1 15rem; min-width: 7.5rem; display: flex; align-items: center; border-right: 1px solid var(--line); color: var(--muted); }
-#open-tabs li:first-child { flex: none; min-width: 0; max-width: 13rem; border-left: 1px solid var(--line); }
+/* Open tabs. On the left, where you are: the page of the sidebar and maps, like the entries of the sidebar.
+   After the line, what you read and write: papers and notes, as tabs. The widths are also in tabs.ts. */
+#open-tabs { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; overflow: hidden; }
+#open-tabs ul, #tabs-menu ul { margin: 0; padding: 0; list-style: none; }
+#open-tabs ul { display: flex; min-width: 0; }
+#open-tabs li, #tabs-menu li { display: flex; align-items: center; min-width: 0; color: var(--muted); }
 #open-tabs li:hover { color: var(--text); }
-#open-tabs li.on { background: var(--surface); color: var(--text); box-shadow: inset 0 3px var(--accent); }
-#open-tabs button { height: 100%; border: none; border-radius: 0; background: none; color: inherit; font-size: .88rem; }
+#open-tabs li button, #tabs-menu li button { height: 100%; border: none; background: none; color: inherit; font-size: .88rem; }
 #open-tabs button:focus-visible { outline-offset: -3px; }
-#open-tabs [data-tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: 0 .2rem 0 .7rem; text-align: left; }
-#open-tabs li:first-child [data-tab] { padding-right: .9rem; }
-#open-tabs [data-tab] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#open-tabs .on [data-tab] { font-weight: 600; }
-#open-tabs .icon { flex: none; width: 1.05rem; height: 1.05rem; }
-#open-tabs [data-close-tab] { flex: none; width: 2rem; padding: 0; font-size: .75rem; color: var(--muted); }
-#open-tabs [data-close-tab]:hover { color: var(--text); }
-@media (pointer: coarse) { #open-tabs [data-close-tab] { width: 2.6rem; } #open-tabs li { min-width: 9rem; } }
+#open-tabs [data-tab], #tabs-menu [data-tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: 0 .1rem 0 .6rem; text-align: left; }
+#open-tabs [data-tab] span, #tabs-menu [data-tab] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#open-tabs .on [data-tab], #tabs-menu .on [data-tab] { font-weight: 600; }
+#open-tabs .icon, #tabs-menu .icon { flex: none; width: 1.05rem; height: 1.05rem; }
+#open-tabs [data-close-tab], #tabs-menu [data-close-tab] { flex: none; width: 1.8rem; padding: 0; font-size: .75rem; color: var(--muted); }
+#open-tabs [data-close-tab]:hover, #tabs-menu [data-close-tab]:hover { color: var(--text); }
+#open-tabs .places { flex: 0 1 auto; gap: .2rem; }
+#open-tabs .places li { height: 2.1rem; max-width: 10rem; border-radius: 8px; }
+#open-tabs .places li:first-child { flex: none; max-width: 9.2rem; }
+#open-tabs .places li:first-child [data-tab] { padding-right: .7rem; }
+#open-tabs .places li.on { background: var(--accent-soft); color: var(--accent); }
+#open-tabs .docs { flex: 1 1 0; height: 100%; margin-left: .6rem; border-left: 1px solid var(--control); }
+#open-tabs .docs li { flex: 0 1 15rem; border-right: 1px solid var(--line); }
+#open-tabs .docs li.on { background: var(--surface); color: var(--text); box-shadow: inset 0 3px var(--accent); }
+#tabs-more { flex: none; display: flex; align-items: center; gap: .3rem; height: 2rem; margin-left: .4rem; padding: 0 .5rem; border-color: transparent; color: var(--muted); font-size: .85rem; }
+#tabs-more i { width: .8rem; height: .8rem; background: var(--chevron) no-repeat center / .7rem; }
+#tabs-menu { position: fixed; inset: auto; width: min(330px, calc(100vw - 16px)); max-height: 75dvh; margin: 0; padding: .4rem .6rem .7rem; overflow: auto;
+  color: var(--text); background: var(--surface); border: 1px solid var(--control); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+#tabs-menu h3 { margin: .5rem .3rem .2rem; color: var(--muted); font-size: .78rem; }
+#tabs-menu li { height: 2.3rem; border-radius: 7px; color: var(--text); }
+#tabs-menu li:hover { background: var(--page); }
+#tabs-menu li.on { background: var(--accent-soft); color: var(--accent); }
+#tabs-menu [data-close-docs] { width: 100%; margin-top: .7rem; }
+@media (pointer: coarse) { #open-tabs [data-close-tab], #tabs-menu [data-close-tab] { width: 2.3rem; } #tabs-menu li { height: 2.8rem; } }
+@media (max-width: 600px) {
+  /* The page keeps its icon only while something else is shown. */
+  #open-tabs .places li:first-child:not(.on) span { display: none; }
+  #open-tabs .docs li { flex: 1 1 0; border-right: none; }
+}
 /* Looking at a PDF of Scratch isn't a tab: it covers them until it is closed. */
 #viewer.preview { inset: 0; z-index: 22; }
