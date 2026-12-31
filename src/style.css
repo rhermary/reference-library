@@ -438,6 +438,62 @@ a.cite:hover { text-decoration: underline; }
 select.move { width: auto; margin: 0; padding: .3rem .4rem; font-size: .85rem; }
 .file-name select.move { margin-left: auto; }
 
+/* The calendar of venues takes the place of the list of papers too */
+#calendar { display: none; min-width: 0; }
+#library.on-calendar { grid-template-columns: minmax(0, 1fr); }
+#library.on-calendar > .content, #library.on-calendar > #sidebar { display: none; }
+#library.on-calendar > #calendar { display: block; }
+.cal-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.cal-top h2 { margin: 0; font-size: 1.3rem; }
+.cal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; margin: .6rem 0; }
+.cal-filters input[type=search] { flex: 1 1 14rem; width: auto; margin: 0; }
+.cal-filters input[type=checkbox] { width: auto; margin: 0; }
+.cal-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
+.cal-nav h3 { margin: 0; min-width: 9.5rem; text-align: center; font-size: 1.05rem; }
+.cal-legend { margin-left: auto; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.cal-legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px; margin: 0 .2rem 0 .5rem; vertical-align: -1px; }
+.cal-month { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.cal-heads, .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-heads { font-size: .75rem; color: var(--muted); text-align: center; padding: .35rem 0; }
+.cal-week { grid-template-rows: 1.8rem repeat(var(--lanes), 1.25rem) 1.1rem; row-gap: 2px; border-top: 1px solid var(--line); }
+.cal-day { grid-row: 1 / -1; display: flex; justify-content: flex-end; align-items: flex-start; padding: .2rem .3rem; border: none; border-radius: 0;
+  border-left: 1px solid var(--line); background: none; color: var(--text); font-size: .82rem; }
+.cal-day:first-child { border-left: none; }
+.cal-day:hover { background: var(--page); }
+.cal-day:focus-visible { outline-offset: -2px; }
+.cal-day span { min-width: 1.4rem; height: 1.4rem; line-height: 1.4rem; text-align: center; border-radius: 999px; }
+.cal-day.other { color: var(--muted); background: var(--page); }
+.cal-day.today span { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.cal-day.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+/* The day under an event takes the press. */
+.bar-event, .cal-more { pointer-events: none; min-width: 0; margin: 0 3px; font-size: .74rem; line-height: 1.25rem; }
+.bar-event { padding: 0 .35rem; border-radius: 4px; color: var(--cal-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-more { line-height: 1.1rem; color: var(--muted); }
+#calendar .bar-event.abstract, .cal-legend .abstract { background: var(--cal-abstract); }
+#calendar .bar-event.paper, .cal-legend .paper { background: var(--cal-paper); }
+#calendar .bar-event.conference, .cal-legend .conference { background: var(--cal-conference); }
+.cal-list { list-style: none; margin: .4rem 0; padding: 0; }
+.cal-list li { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--cal-conference); border-radius: 10px; padding: .6rem .8rem; margin-bottom: .5rem; }
+.cal-list li.abstract { border-left-color: var(--cal-abstract); }
+.cal-list li.paper { border-left-color: var(--cal-paper); }
+.cal-list p { margin: .25rem 0; font-size: .9rem; }
+.cal-list a { color: var(--accent); font-size: .8rem; }
+.cal-list .row { gap: .3rem 1rem; align-items: center; }
+.cal-item-head { display: flex; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; }
+.cal-item-head .left { margin-left: auto; font-size: .85rem; color: var(--muted); }
+#calendar summary { cursor: pointer; margin: 1rem 0 .4rem; }
+#calendar button.chip { color: var(--text); }
+#calendar a { color: var(--accent); }
+@media (max-width: 600px) {
+  .cal-legend { margin: 0; }
+  .cal-legend i:first-child { margin-left: 0; }
+  /* Too narrow for names: coloured bars, and the names in the list of the day. */
+  .cal-week { grid-template-rows: 1.8rem repeat(var(--lanes), 6px) .9rem; }
+  .bar-event { font-size: 0; line-height: 0; margin: 0 2px; }
+  .cal-more { font-size: .65rem; line-height: .9rem; text-align: center; }
+}
+@media (pointer: coarse) { #calendar button.link { padding: .35rem 0; } .cal-nav button { min-width: 2.4rem; min-height: 2.2rem; } }
+
 /* Papers to review */
 #reviews h3 { margin-top: 1.2rem; font-size: 1.05rem; }
 #reviews select { width: auto; margin: 0; padding: .3rem .4rem; font-size: .85rem; }

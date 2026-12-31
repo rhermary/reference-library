@@ -9,6 +9,7 @@ import { currentFolder, foldersSupported, hasAccess, pickFolder, setCurrentFolde
 import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
 import { attachPdf, refilePdf } from "./pdf";
 import { acronym, hasAcronym, shortVenue } from "./venues";
+import { initCalendar, renderCalendar } from "./views/calendar";
 import { openCheck } from "./views/check";
 import { openVenues } from "./views/venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
@@ -351,11 +352,13 @@ initNav();
 initSidebar(renderResults);
 initInbox();
 initTopics();
+initCalendar();
 initReviews();
 
 app.refresh = () => {
   refreshFilters();
   renderResults();
+  renderCalendar();
   if (app.openReviews) app.showReviews(true);
 };
 

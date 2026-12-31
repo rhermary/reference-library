@@ -81,6 +81,10 @@ def ensure_venues(db: sqlite3.Connection) -> None:
     """Same tables and first long names as ensureSchema() in src/db.ts."""
     db.execute("CREATE TABLE IF NOT EXISTS venues(short TEXT PRIMARY KEY, name TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS venue_aliases(alias TEXT PRIMARY KEY, short TEXT)")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS venue_dates(venue TEXT, year INTEGER, abstract TEXT, paper TEXT, "
+        "start TEXT, end TEXT, place TEXT, link TEXT, PRIMARY KEY(venue, year))"
+    )
     for short, name in json.loads((SHARED / "venues.json").read_text(encoding="utf-8"))["names"].items():
         db.execute(
             "INSERT OR IGNORE INTO venues SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM venue_aliases WHERE alias = ?)",
@@ -96,6 +100,7 @@ def set_venue(db: sqlite3.Connection, c: dict) -> None:
         db.execute("UPDATE venue_aliases SET short = ? WHERE short = ?", (short, was))
         db.execute("INSERT OR REPLACE INTO venue_aliases (alias, short) VALUES (?, ?)", (was.lower(), short))
         db.execute("DELETE FROM venues WHERE short = ?", (was,))
+        db.execute("UPDATE OR REPLACE venue_dates SET venue = ? WHERE venue = ?", (short, was))
     db.execute("INSERT OR REPLACE INTO venues (short, name) VALUES (?, ?)", (short, c["name"]))
 
 

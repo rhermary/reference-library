@@ -18,6 +18,9 @@ export const app = {
   /** The topic (folder in _Scratch) being shown, if any, and how to show another (set by topics). */
   openTopic: null as string | null,
   showTopic: (_topic: string | null) => {},
+  /** Whether the calendar is shown, and how to show or hide it (set by calendar). */
+  calendarOpen: false,
+  showCalendar: (_on: boolean) => {},
   /** Whether the papers to review are shown, how to show or leave them, and how to add PDFs to them (set by reviews). */
   openReviews: false,
   showReviews: (_on: boolean) => {},
