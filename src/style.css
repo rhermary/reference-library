@@ -793,6 +793,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .writing-list details > :is(ul, details) { margin-left: .9rem; }
 .month-head { display: flex; align-items: center; justify-content: space-between; }
 .month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: .4rem 0 .6rem; text-align: center; font-size: .85rem; }
+.month-title { flex: 1; text-align: center; font-size: 1rem; font-weight: 700; }
+button.month-title { border-color: transparent; background: none; color: var(--text); }
+button.month-title i { display: inline-block; width: .7rem; height: .7rem; margin-left: .35rem; background: var(--chevron) no-repeat center / .7rem; }
+button.month-title:hover { background: var(--page); }
+.month.wide { grid-template-columns: repeat(4, 1fr); gap: .3rem; }
+.month.wide button { aspect-ratio: auto; height: 3.1rem; }
+.month.wide small { display: block; min-height: 1.2em; font-weight: 400; opacity: .8; }
 .month span { color: var(--muted); font-size: .75rem; }
 .month button { position: relative; aspect-ratio: 1; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); }
 .month .has { color: var(--text); font-weight: 700; background: var(--surface); border-color: var(--line); }

@@ -22,6 +22,8 @@ let page: PageNote;
 let dropped: "found" | "calendar" | null = null;
 /** The month shown in the calendar. */
 let month = localDay().slice(0, 7);
+/** How much of it is shown: the days of the month, the months of its year, or all the years. */
+let zoom: "month" | "year" | "years" = "month";
 /** The field for a new note or a new name is open. */
 let form: "new" | "rename" | null = null;
 let openFolders = new Set<string>(JSON.parse(localStorage.getItem(FOLDERS_KEY) ?? "[]") as string[]);
@@ -199,7 +201,10 @@ const monthText = (d: string) => new Date(utc(`${d.slice(0, 7)}-01`)).toLocaleDa
 
 function drop(what: typeof dropped): void {
   dropped = what;
-  if (what === "calendar") month = (daily.day ?? localDay()).slice(0, 7);
+  if (what === "calendar") {
+    month = (daily.day ?? localDay()).slice(0, 7);
+    zoom = "month";
+  }
   $("writing").querySelector("[data-calendar]")!.setAttribute("aria-expanded", String(what === "calendar"));
   if (app.openWriting === "dailies") renderList();
 }
@@ -221,22 +226,47 @@ function dailiesHtml(): string {
   return blank + (rows.length ? `<ul>${rows.slice(0, MANY).join("")}</ul>${more(rows.length)}` : blank ? "" : `<p class="muted">No daily note has this date or these words.</p>`);
 }
 
+/** The calendar shows a month, a year or all the years. Its title goes from one to the next. */
 function calendarHtml(all: Map<string, string>): string {
-  const first = utc(`${month}-01`);
-  const blank = (new Date(first).getUTCDay() + 6) % 7;
-  const [y, m] = month.split("-").map(Number);
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const year = month.slice(0, 4);
   const today = localDay();
+  const head = (title: string, unit: string, wider: string) => `
+    <div class="month-head">${unit ? `<button class="small ghost" data-month="${unit === "year" ? -12 : -1}" aria-label="Previous ${unit}">‹</button>` : ""}
+      ${wider ? `<button class="small ghost month-title" data-zoom title="${wider}">${esc(title)}<i></i></button>` : `<b class="month-title">${esc(title)}</b>`}
+      ${unit ? `<button class="small ghost" data-month="${unit === "year" ? 12 : 1}" aria-label="Next ${unit}">›</button>` : ""}</div>`;
+  /** A month or a year, with the number of days written in it. */
+  const cell = (at: string, name: string, full: string) => {
+    const n = [...all.keys()].filter((d) => d.startsWith(`${at}-`)).length;
+    return `<button data-at="${at}" class="${n ? "has" : ""} ${today.startsWith(at) ? "today" : ""}" ${daily.day?.startsWith(at) ? 'aria-current="date"' : ""} aria-label="${esc(full)}, ${n} written">${esc(name)}<small>${n || ""}</small></button>`;
+  };
+  if (zoom === "years") {
+    const years = [...all.keys(), today, month, daily.day ?? today].map((d) => Number(d.slice(0, 4)));
+    const first = Math.min(...years);
+    const cells = Array.from({ length: Math.max(...years) - first + 1 }, (_, i) => String(first + i).padStart(4, "0")).map((y) => cell(y, y, y));
+    return `${head("All years", "", "")}<div class="month wide">${cells.join("")}</div>`;
+  }
+  if (zoom === "year") {
+    const cells = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`).map((m) =>
+      cell(m, new Date(utc(`${m}-01`)).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }), monthText(m)),
+    );
+    return `${head(year, "year", "Show all years")}<div class="month wide">${cells.join("")}</div>`;
+  }
+  const blank = (new Date(utc(`${month}-01`)).getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(Number(year), Number(month.slice(5)), 0)).getUTCDate();
   const cells = Array.from({ length: days }, (_, i) => {
     const d = `${month}-${String(i + 1).padStart(2, "0")}`;
     const has = all.has(d);
     return `<button data-day="${d}" class="${has ? "has" : ""} ${d === today ? "today" : ""}" ${d === daily.day ? 'aria-current="date"' : ""} aria-label="${esc(dayText(d))}${has ? ", written" : ""}">${i + 1}</button>`;
   }).join("");
-  return `
-    <div class="month-head"><button class="small ghost" data-month="-1" aria-label="Previous month">‹</button>
-      <b>${esc(monthText(month))}</b>
-      <button class="small ghost" data-month="1" aria-label="Next month">›</button></div>
+  return `${head(monthText(month), "month", "Show the whole year")}
     <div class="month">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}${"<i></i>".repeat(blank)}${cells}</div>`;
+}
+
+/** Draw the calendar again. The keyboard stays in it. */
+function redrawCalendar(focus: string): void {
+  renderList();
+  const list = box("dailies", ".writing-list");
+  (list.querySelector<HTMLElement>(focus) ?? list.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
 }
 
 const more = (n: number) => (n > MANY ? `<p class="muted">Showing the first ${MANY} of ${n}. Add a word to find fewer.</p>` : "");
@@ -501,7 +531,7 @@ async function openFile(target: string, from: string): Promise<void> {
 // ---------- Clicks ----------
 
 async function onClick(e: Event): Promise<void> {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-today], [data-calendar], [data-own-tab], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back], [data-project]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-zoom], [data-at], [data-today], [data-calendar], [data-own-tab], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back], [data-project]");
   if (!el || !app.openWriting) return;
   const d = el.dataset;
   if (d.project) return app.showProject(d.project);
@@ -511,10 +541,20 @@ async function onClick(e: Event): Promise<void> {
   }
   if (d.calendar !== undefined) return drop(dropped === "calendar" ? null : "calendar");
   if (d.ownTab !== undefined) return void (daily.day && openInTab(daily.day));
+  if (d.zoom !== undefined) {
+    zoom = zoom === "month" ? "year" : "years";
+    return redrawCalendar("[data-zoom]");
+  }
+  if (d.at) {
+    // A year, or a month.
+    zoom = d.at.length === 4 ? "year" : "month";
+    month = d.at.length === 4 ? d.at + month.slice(4) : d.at;
+    return redrawCalendar("[data-zoom]");
+  }
   if (d.month) {
     const [y, m] = month.split("-").map(Number);
     month = new Date(Date.UTC(y, m - 1 + Number(d.month), 1)).toISOString().slice(0, 7);
-    return renderList();
+    return redrawCalendar(`[data-month="${d.month}"]`);
   }
   if (d.path) {
     const { metaKey, ctrlKey } = e as MouseEvent;
