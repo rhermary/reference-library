@@ -13,7 +13,7 @@
 //   select a card or link and press Delete (or the bin button) to remove it
 
 import type { EditorView } from "@codemirror/view";
-import { get, set } from "./cache";
+import { del, get, set } from "./cache";
 import { $, app, esc, lib } from "./app";
 import { byPlace, colorOf, inside, paperFor, papersOf, type Canvas, type CNode, type Side } from "./canvas";
 import type { Article } from "./db";
@@ -256,6 +256,27 @@ document.addEventListener("visibilitychange", () => {
 });
 
 $("maps-close").onclick = () => void closeMap();
+$("map-remove").onclick = () => void deleteMap();
+
+/** Delete the open map. The papers on it and their notes stay. */
+async function deleteMap(): Promise<void> {
+  const path = app.openMapPath;
+  if (!path) return;
+  const { name, folder } = mapFile(path);
+  const where = drive.hasRecycleBin() ? "You can get it back from the OneDrive recycle bin." : "This can't be undone.";
+  if (!confirm(`Delete the map “${name}”? Its papers and their notes stay in your library. ${where}`)) return;
+  // Saved first: nothing is lost if it can't be deleted, and nothing writes it again after.
+  await closeMap();
+  try {
+    const item = await drive.getItemOrNull(path);
+    if (item) await drive.removeItem(item.id);
+    await del(cacheKey(path));
+    if (localStorage.getItem(lastMapKey(folder)) === path) localStorage.removeItem(lastMapKey(folder));
+  } catch (err) {
+    alert(`The map wasn't deleted: ${(err as Error).message}`);
+  }
+  await app.mapsChanged();
+}
 
 function fillProjects(folder: string) {
   const el = $("map-project") as HTMLSelectElement;

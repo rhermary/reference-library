@@ -63,6 +63,7 @@ It shows page 1 of the PDF, and one button per status, which moves on to the nex
 - **+ List** on a map adds a card listing papers: either those matching a filter (project, status, tag, venue, year),
   which follows the library, or papers you choose. Obsidian shows it as a text card with links. For a filter,
   that text is the list as it was when the map was last saved.
+- The bin at the top of a map deletes it. Its papers and their notes stay.
 - A project opens on its map: its papers on the left (drag one onto the map, or press **+**), the note of a paper on the right.
   On a phone the map is also an outline, which follows its links and groups. **All its papers, with filters** shows the list.
 - In the reader, **Read, open next** marks the paper as read and opens the next one to read, from the project whose map is open if there is one.

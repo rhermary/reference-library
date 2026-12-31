@@ -884,3 +884,5 @@ img.drawing { cursor: pointer; }
 #topic .tile:has(> .over), #topic > .over, #nav .over { outline: 3px solid var(--accent); outline-offset: 1px; }
 @media (hover: none) { #topic .tile-more { opacity: 1; } }
 @media (max-width: 600px) { #topic .tiles { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); } }
+#map-remove { display: flex; flex: none; }
+#map-remove .icon { width: 1.15rem; height: 1.15rem; }
