@@ -1050,10 +1050,10 @@ img.drawing { cursor: pointer; }
 #topic .papers .heading { stroke: var(--accent); stroke-width: 2.4; opacity: 1; }
 #suggestions .day { width: 6.4rem; margin-bottom: .6rem; }
 #suggestions .leaf { fill: var(--surface); stroke: var(--control); }
-#suggestions .band { fill: var(--cal-paper); stroke: var(--control); }
+#suggestions .band { fill: var(--accent); stroke: var(--control); }
 #suggestions .rings { fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; }
 #suggestions .day text { text-anchor: middle; font-weight: 700; }
-#suggestions .month { fill: var(--cal-text); font-size: 9px; }
+#suggestions .month { fill: var(--on-accent); font-size: 9px; }
 #suggestions .number { fill: var(--text); font-size: 23px; }
 #suggestions .folder .sheet { fill: var(--surface); stroke: var(--line); }
 #suggestions .folder .lines { fill: none; stroke: var(--muted); stroke-width: 1.5; }
