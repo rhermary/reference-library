@@ -13,7 +13,6 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { isMarkup, placeInFile, thin, UNIT, type Stroke } from "./annotations";
 import { commit, lib, today } from "./app";
 import type { Article, Highlight } from "./db";
-import { nearby } from "./nearby";
 import { DocText, normText, overlap, sameText, type Passage, type Range } from "./passages";
 
 export type Shown = Highlight & {
@@ -121,8 +120,6 @@ export async function readVersion(doc: PDFDocumentProxy, a: Article, needText: (
   }
   const text = found.some(isMarkup) || needText(fingerprint) ? await DocText.read(doc) : null;
   for (const h of found) if (isMarkup(h)) h.text = text!.text(text!.under(h.page, h.rects)) || "(highlight)";
-  const places = found.filter((h) => !isMarkup(h));
-  for (const h of places) h.text = await nearby(doc, h.page, h.rects[0].x, h.rects[0].y);
   return { fingerprint, text, highlights: found, drawings };
 }
 

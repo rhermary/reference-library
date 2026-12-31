@@ -70,10 +70,11 @@ function fileOrNote(target: string, label?: string): string {
 const OUTSIDE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 
 /** `from` is the path of the note the text is in. */
+// The names of notes (^note-…) are only for links to them.
 export function renderMarkdown(md: string, from = ""): string {
   notePath = from;
   const box = document.createElement("template");
-  box.innerHTML = DOMPurify.sanitize(marked.parse(md, { async: false }));
+  box.innerHTML = DOMPurify.sanitize(marked.parse(md.replace(/ \^note-\w+$/gm, ""), { async: false }));
   const local = (link: string) => {
     try {
       return decodeURIComponent(link);

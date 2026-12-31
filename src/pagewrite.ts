@@ -5,7 +5,6 @@ import { boxOf, isInk, isNote, pathOf, pathsHtml, strokesOf, thin, UNIT, type St
 import { $, commit, esc, lib } from "./app";
 import { adopted, type Shown } from "./carry";
 import type { Article, Highlight } from "./db";
-import { nearby } from "./nearby";
 import { COLORS } from "./notepanel";
 import * as viewer from "./viewer";
 
@@ -281,12 +280,6 @@ function put(h: Highlight) {
     const height = div ? Number(div.dataset.h) / Number(div.dataset.w) : 1.3;
     h.rects = [{ x: b.x / UNIT, y: b.y / UNIT / height, w: b.w / UNIT, h: b.h / UNIT / height }];
   }
-  const doc = viewer.currentDoc();
-  if (strokes.length && !h.text && doc)
-    void nearby(doc, h.page, h.rects[0].x, h.rects[0].y).then((text) => {
-      const now = unsaved.get(h.id);
-      if (now && !now.text) now.text = text;
-    });
   unsaved.set(h.id, h);
   if (div) paintInk(div);
   window.clearTimeout(timer);
@@ -375,20 +368,7 @@ pages.addEventListener("click", (e) => {
     type: "note",
   };
   openCard(div, h, true);
-  void locate(h);
 });
-
-/** Find what the note is next to, and save that if the note was saved meanwhile. */
-async function locate(h: Highlight): Promise<void> {
-  const doc = viewer.currentDoc();
-  if (!doc) return;
-  const { x, y } = h.rects[0];
-  const text = await nearby(doc, h.page, x, y);
-  if (h.rects[0].x !== x || h.rects[0].y !== y || h.text === text) return;
-  h.text = text;
-  const saved = lib().highlights(h.citekey, h.title).find((s) => s.id === h.id);
-  if (saved) await saveNote({ ...saved, text });
-}
 
 async function saveNote(h: Highlight): Promise<void> {
   const own = adopted(h);
@@ -481,7 +461,6 @@ pages.addEventListener("pointerdown", (e) => {
     if (!at) return openCard(div, own, false);
     own.rects = [at];
     void saveNote(own);
-    void locate(own);
   };
 });
 // With the keyboard: a pointer opens it above.

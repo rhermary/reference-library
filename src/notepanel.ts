@@ -4,7 +4,7 @@
 // the highlights, like the Obsidian plugin does, so they are searchable.
 
 import type { EditorView } from "@codemirror/view";
-import { anchorOf, inkPicture, isMarkup, isNote } from "./annotations";
+import { anchorOf, inkPicture, isInk, isMarkup, isNote } from "./annotations";
 import { commit, esc, lib } from "./app";
 import { adopted, copyId, REMOVED, type Shown } from "./carry";
 import type { Article, Highlight } from "./db";
@@ -205,9 +205,9 @@ export class NotePanel {
     if (el) el.textContent = text;
   }
 
-  /** Show ![[#^note-…]] as the note typed on the PDF, in a frame, so that it doesn't read as the text around it. */
+  /** Show ![[#^note-…]] as the note typed on the PDF, or the comment on a highlight, in a frame, so that it doesn't read as the text around it. */
   private render(text: string): void {
-    const notes = new Map(this.all().filter(isNote).map((h) => [(h as { anchor?: string }).anchor ?? anchorOf(h.id), h]));
+    const notes = new Map(this.all().filter((h) => !isInk(h)).map((h) => [(h as { anchor?: string }).anchor ?? anchorOf(h.id), h]));
     const box = this.$("note-preview");
     // The Markdown is rendered with a mark in place of the note.
     box.innerHTML = renderMarkdown(text.replace(/!\[\[#\^([\w-]+)(?:\|[^\]]*)?\]\]/g, (all, name) => (notes.has(name) ? `\uE000${name}\uE001` : all)), this.note?.path);
@@ -221,7 +221,8 @@ export class NotePanel {
           const h = notes.get(part)!;
           const frame = document.createElement("span");
           frame.className = "pdf-note";
-          frame.innerHTML = `${renderMarkdown(h.comment.trim(), this.note?.path)}<small>📝 p. ${h.page}${h.text ? `, near “${esc(h.text)}”` : ""}</small>`;
+          frame.style.borderLeftColor = COLORS[h.color] ?? h.color;
+          frame.innerHTML = `${renderMarkdown(h.comment.trim(), this.note?.path)}<small>p. ${h.page}${isMarkup(h) ? `, “${esc(h.text)}”` : ""}</small>`;
           return frame;
         }),
       );
@@ -374,10 +375,10 @@ export class NotePanel {
             ${h.elsewhere === REMOVED ? `<span class="muted">p. ${h.page}, ${REMOVED}</span>` : `<button class="link" data-go>p. ${h.page}${h.elsewhere ? `, ${esc(h.elsewhere)}` : ""}</button>`}
             ${isMarkup(h) ? "" : `<span class="muted small">${isNote(h) ? "Note" : "Handwriting"}</span>`}
             ${onPlace && isMarkup(h) && (h.elsewhere || h.id === copyId(h.id)) ? `<button class="link" data-place>${h.elsewhere ? "Place by hand" : "Move"}</button>` : ""}
-            ${isNote(h) && this.note ? `<button class="link" data-insert title="Show this note in your text, where the cursor is">Put in the text</button>` : ""}
+            ${!isInk(h) && this.note ? `<button class="link" data-insert ${h.comment.trim() ? "" : "hidden"} title="Show this comment in your text, where the cursor is">Put in the text</button>` : ""}
             ${h.fromPdf ? `<span class="muted small">in the PDF file</span>` : ""}
             ${fixed(h) ? "" : `<button class="link danger" data-del>Delete</button>`}</div>
-          ${isMarkup(h) ? `<blockquote data-go>${esc(h.text)}</blockquote>` : `${inkPicture(h)}${h.text ? `<p class="muted small hl-near">near “${esc(h.text)}”</p>` : ""}`}
+          ${isMarkup(h) ? `<blockquote data-go>${esc(h.text)}</blockquote>` : inkPicture(h)}
           ${fixed(h) ? (h.comment ? `<p class="small">${esc(h.comment)}</p>` : "") : `<textarea data-comment rows="1" placeholder="${isNote(h) ? "Note" : "Comment"}…">${esc(h.comment)}</textarea>`}
         </li>`;
     const here = all.filter((h) => !h.elsewhere);
@@ -431,6 +432,10 @@ export class NotePanel {
       if (!h) return;
       h.comment = ta.value;
       this.editedComments.add(h.id);
+      // Only a comment can be put in the text.
+      const insert = (e.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-insert]");
+      if (insert) insert.hidden = !h.comment.trim();
+      this.refreshPreview();
       this.touch();
     };
   }

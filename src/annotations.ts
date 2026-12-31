@@ -92,7 +92,7 @@ export function thin(p: number[], tolerance = 4): number[] {
   return out;
 }
 
-/** The name of a typed note inside its Markdown file: `![[#^note-…]]` shows it in the text. The same on every device. */
+/** The name of a note, or of a highlight with a comment, inside its Markdown file: `![[#^note-…]]` shows it in the text. The same on every device. */
 export function anchorOf(id: string): string {
   let a = 5381;
   let b = 52711;

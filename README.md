@@ -145,11 +145,14 @@ The two buttons at the top of a PDF write on its pages:
 They are listed at the bottom of the paper's Markdown, under *Annotations*, with the highlights:
 
 ```
-- 📝 Is this a fair baseline? (p. 3, near "4 Experiments") ^note-1x2y3z
-- ✏️ Handwriting (p. 4, near "Table 2: …")
+- 📝 Is this a fair baseline? (p. 3) ^note-1x2y3z
+- ✏️ Handwriting (p. 4)
+- ==Every result is the mean of five runs.== (p. 5)
+    With which seeds? ^note-4d5e6f
 ```
 
 **Put in the text** in the list adds `![[#^note-1x2y3z]]` to your note, which shows the comment there, in the app and in Obsidian.
+Comments on highlights have it too, and show the highlighted passage under the comment.
 
 Annotations stored inside a PDF (highlights, underlined and struck passages, comments, text boxes and handwriting made in Adobe, Preview…) are
 listed and written in the Markdown in the same way when the PDF is opened. They can be changed and deleted in the app. Shapes and stamps are only counted.

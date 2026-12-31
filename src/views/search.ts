@@ -159,7 +159,7 @@ function highlights(words: string[], reviews: Review[]): Group {
   const squash = (s: string) => s.replace(/\s+/g, " ").trim();
   /** Notes typed on the page are found by their own text; the rest by the passage. */
   const told = (h: Pick<Highlight, "type" | "text" | "comment">) =>
-    isMarkup(h) ? { title: excerpt(h.text, words), text: h.comment && excerpt(h.comment, words) } : { title: excerpt(h.comment || "Handwriting", words), text: h.text && `near “${excerpt(h.text, words)}”` };
+    isMarkup(h) ? { title: excerpt(h.text, words), text: h.comment && excerpt(h.comment, words) } : { title: excerpt(h.comment || "Handwriting", words), text: "" };
   const sign = (h: Pick<Highlight, "type" | "text" | "comment">) => squash(isMarkup(h) ? h.text : h.comment);
   for (const h of lib().findHighlights(words)) {
     const review = papersToReview.find((p) => p.citekey === h.citekey);
