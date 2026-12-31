@@ -4,7 +4,7 @@
 //
 // Interactions (mouse, pen or touch):
 //   drag the background to pan, wheel / pinch to zoom
-//   click a paper to open its note
+//   click a paper to open its note, drag one from the list on the left to put it on the map
 //   double-click (double-tap) a card, group or link to edit it, or press Enter / Edit when it is selected
 //   double-click the background to add a text card
 //   click a paper in a list card to open its note, scroll over the list to see the rest
@@ -15,52 +15,19 @@
 import type { EditorView } from "@codemirror/view";
 import { get, set } from "./cache";
 import { $, app, esc, lib } from "./app";
-import { citedPaper } from "./cite";
+import { byPlace, colorOf, inside, paperFor, papersOf, type Canvas, type CNode, type Side } from "./canvas";
 import type { Article } from "./db";
 import { createEditor, textOf } from "./editor";
-import { mapFile, mapPath, sameFolder } from "./mapfiles";
-import { editList, listHtml, listText, type ListSpec } from "./maplist";
+import { lastMapKey, mapFile, mapPath, sameFolder } from "./mapfiles";
+import { mapSaved } from "./mapindex";
+import { editList, listHtml, listText } from "./maplist";
 import { clickedCite, renderMarkdown } from "./markdown";
-import { openCited, openNotePopup } from "./notepopup";
+import { openCited } from "./notepopup";
 import { notePath } from "./notes";
 import * as drive from "./drive";
 import { shortVenue } from "./venues";
+import { drawAround, initWorkspace, openNote, resetWorkspace, setMode } from "./workspace";
 import { bindZoom } from "./zoom";
-
-type Side = "top" | "right" | "bottom" | "left";
-interface CNode {
-  id: string;
-  type: "text" | "file" | "link" | "group";
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color?: string;
-  text?: string;
-  /** Makes a text card a list of papers, see maplist.ts. */
-  papers?: ListSpec;
-  file?: string;
-  url?: string;
-  label?: string;
-}
-interface CEdge {
-  id: string;
-  fromNode: string;
-  fromSide?: Side;
-  toNode: string;
-  toSide?: Side;
-  toEnd?: "none" | "arrow";
-  label?: string;
-  color?: string;
-}
-interface Canvas {
-  nodes: CNode[];
-  edges: CEdge[];
-}
-
-// Obsidian's preset colours "1"–"6".
-const PRESETS: Record<string, string> = { "1": "#e03131", "2": "#f08c00", "3": "#f2c200", "4": "#2f9e44", "5": "#1c7ed6", "6": "#7048e8" };
-const colorOf = (c?: string) => (c ? PRESETS[c] ?? c : "");
 
 /** An open map. Saves keep a reference to it, so they finish correctly after another map is opened. */
 interface OpenMap {
@@ -119,6 +86,7 @@ async function loadMap(path: string): Promise<OpenMap> {
 function scheduleSave() {
   if (!map) return;
   map.dirty = true;
+  drawAround();
   setState("Unsaved");
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => void saveMap(), 1500);
@@ -133,6 +101,7 @@ function saveMap(force = false): Promise<void> {
   const copy: Canvas = JSON.parse(text);
   m.dirty = false;
   setState("Saving…");
+  mapSaved(m.path, copy);
   m.saving = m.saving.then(async () => {
     await set(cacheKey(m.path), { canvas: copy, eTag: m.eTag, dirty: true } satisfies CachedMap);
     try {
@@ -166,7 +135,7 @@ function showConflict(m: OpenMap) {
     window.clearTimeout(saveTimer);
     m.dirty = false;
     await set(cacheKey(m.path), { canvas: m.canvas, eTag: "" } satisfies CachedMap);
-    await openMap(m.path);
+    await showMap(m.path);
   };
 }
 
@@ -176,15 +145,48 @@ function setState(t: string) {
 
 // ---------- Opening ----------
 
-/** Open a map by its path. With `create`, a map that doesn't exist yet is saved right away. */
-export async function openMap(path: string, create = false): Promise<void> {
+/** The project of the open map. */
+function project(): string | null {
+  const folder = map ? mapFile(map.path).folder : "";
+  return lib().projects().find((p) => folder && sameFolder(folder, p.name))?.name ?? null;
+}
+
+initWorkspace({
+  canvas: () => canvas,
+  project,
+  add: addPaper,
+  show: (a) => {
+    // Its own card rather than a list it is in.
+    const n = canvas.nodes.filter((x) => papersOf(x).some((p) => p.citekey === a.citekey)).sort((x, y) => Number(x.type !== "file") - Number(y.type !== "file"))[0];
+    if (!n) return;
+    select({ kind: "node", id: n.id });
+    reveal(n);
+  },
+});
+
+/** Open a map by its path, optionally at a paper. With `create`, a map that doesn't exist yet is saved right away. */
+export async function openMap(path: string, { create = false, at, add }: { create?: boolean; at?: Article; add?: Article } = {}): Promise<void> {
+  if (!map || app.openMapPath !== path) await showMap(path, create);
+  if (app.openMapPath !== path || !map) return;
+  const n = at && canvas.nodes.find((x) => x.type === "file" && paperFor(x.file)?.citekey === at.citekey);
+  if (n) {
+    select({ kind: "node", id: n.id });
+    reveal(n, true);
+  }
+  if (add) addPaper(add);
+}
+
+async function showMap(path: string, create = false): Promise<void> {
   void leaveMap();
   $("maps").hidden = false;
   app.openMapPath = path;
   app.navChanged();
   const file = mapFile(path);
-  $("maps-title").textContent = file.name;
-  $("maps-tools").hidden = true;
+  $("maps-title").textContent = lib().projects().find((p) => sameFolder(file.folder, p.name))?.name ?? (file.folder || file.name);
+  localStorage.setItem(lastMapKey(file.folder), path);
+  resetWorkspace();
+  for (const id of ["maps-tools", "maps-modes", "map-papers"]) $(id).hidden = true;
+  $("map-outline").innerHTML = "";
   $("maps-body").innerHTML = `<p class="muted center">Opening…</p>`;
   let loaded: OpenMap;
   try {
@@ -196,7 +198,8 @@ export async function openMap(path: string, create = false): Promise<void> {
   if (app.openMapPath !== path) return;
   map = loaded;
   canvas = loaded.canvas;
-  $("maps-tools").hidden = false;
+  for (const id of ["maps-tools", "maps-modes", "map-papers"]) $(id).hidden = false;
+  setMode(canvas.nodes.length ? "outline" : "papers");
   $("maps-body").innerHTML = `
     <div id="map-conflict" class="warn floating" hidden></div>
     <div id="map-stage" tabindex="0">
@@ -212,6 +215,7 @@ export async function openMap(path: string, create = false): Promise<void> {
   select(null);
   fitView();
   render();
+  drawAround();
   bindStage();
   setState(map.eTag ? "Saved" : "New map");
   if (create && !map.eTag) map.dirty = true;
@@ -233,13 +237,18 @@ function leaveMap(): Promise<void> {
 
 function closeMap(): Promise<void> {
   const saved = leaveMap();
+  resetWorkspace();
   $("maps").hidden = true;
   app.openMapPath = null;
   app.navChanged();
   return saved;
 }
 app.closeMap = closeMap;
-app.redrawMap = () => render();
+app.redrawMap = () => {
+  if (!map) return;
+  render();
+  drawAround();
+};
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveMap();
 });
@@ -267,11 +276,16 @@ $("map-project").onchange = async () => {
     await saveMap();
     const item = await drive.getItem(m.path);
     await drive.moveItem(item.id, to.replace(/\/[^/]*$/, ""), `${from.name}.canvas`);
-    if (map === m) app.openMapPath = to;
+    localStorage.setItem(lastMapKey(mapFile(to).folder), to);
+    if (map === m) {
+      app.openMapPath = to;
+      $("maps-title").textContent = ($("map-project") as HTMLSelectElement).value || from.name;
+    }
     const moved = await drive.getItem(to);
     m.path = to;
     m.eTag = moved.eTag;
     setState("Saved");
+    if (map === m) drawAround();
     await app.mapsChanged();
   } catch (err) {
     fillProjects(from.folder);
@@ -282,8 +296,12 @@ $("map-project").onchange = async () => {
 
 // ---------- Rendering ----------
 
+/** False until the map was fitted to a visible stage: on a phone it starts behind the outline. */
+let fitted = false;
+
 function fitView() {
   const stage = $("map-stage");
+  fitted = stage.clientWidth > 0;
   const w = stage.clientWidth || window.innerWidth;
   const h = stage.clientHeight || window.innerHeight;
   if (!canvas.nodes.length) {
@@ -297,7 +315,18 @@ function fitView() {
   view = { k, x: w / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k };
 }
 
-const paperFor = (file?: string): Article | undefined => (file?.endsWith(".md") ? citedPaper(file) : undefined);
+/** Move the map so that a card is in view, or in the middle. */
+function reveal(n: CNode, centred = false) {
+  const { clientWidth: w, clientHeight: h } = $("map-stage");
+  if (!w) return;
+  const x = view.x + n.x * view.k;
+  const y = view.y + n.y * view.k;
+  if (centred || x < 10 || y < 10 || x + n.width * view.k > w - 10 || y + n.height * view.k > h - 10) {
+    view.x = w / 2 - (n.x + n.width / 2) * view.k;
+    view.y = h / 2 - (n.y + n.height / 2) * view.k;
+    applyView();
+  }
+}
 
 /** Rendered Markdown by source text, because cards are drawn again on every move. */
 const rendered = new Map<string, string>();
@@ -324,14 +353,14 @@ function nodeHtml(n: CNode): string {
   } else if (n.type === "file") {
     const a = paperFor(n.file);
     inner = a
-      ? `<div class="paper" data-status="${a.read}"><div class="title">${esc(a.title)}</div>
+      ? `<div class="paper status-card" data-status="${a.read}"><div class="title">${esc(a.title)}</div>
            <div class="meta">${esc(shortVenue(a.venue))} ${a.year ?? ""} · ${esc(a.citekey)}</div></div>`
       : `<div class="text muted">${esc(n.file ?? "")}</div>`;
   } else if (n.type === "link") {
     inner = `<div class="text"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.url)}</a></div>`;
   }
   const handles = n.type === "group" ? "" : (["top", "right", "bottom", "left"] as Side[]).map((s) => `<span class="handle ${s}" data-side="${s}"></span>`).join("");
-  return `<div class="node ${n.type}${n.papers ? " list" : ""}${sel}" data-id="${esc(n.id)}" style="${style}">${inner}${handles}<span class="resize"></span></div>`;
+  return `<div class="node ${n.type}${color ? " coloured" : ""}${n.papers ? " list" : ""}${sel}" data-id="${esc(n.id)}" style="${style}">${inner}${handles}<span class="resize"></span></div>`;
 }
 
 function anchor(n: CNode, side: Side): [number, number] {
@@ -418,8 +447,17 @@ function nodeAt(x: number, y: number, skip?: string): CNode | undefined {
     .find((n) => n.id !== skip && x >= n.x && x <= n.x + n.width && y >= n.y && y <= n.y + n.height);
 }
 
+let sizes: ResizeObserver | null = null;
+
 function bindStage() {
   const stage = $("map-stage");
+  sizes?.disconnect();
+  sizes = new ResizeObserver(() => {
+    if (fitted || !stage.clientWidth) return;
+    fitView();
+    applyView();
+  });
+  sizes.observe(stage);
   const pointers = new Map<number, { x: number; y: number }>();
   let action:
     | { kind: "pan"; sx: number; sy: number; vx: number; vy: number }
@@ -468,7 +506,7 @@ function bindStage() {
       const n = canvas.nodes.find((x) => x.id === nodeEl.dataset.id)!;
       select({ kind: "node", id: n.id });
       // Moving a group moves what is inside it.
-      const ids = [n.id, ...(n.type === "group" ? inside(n).map((c) => c.id) : [])];
+      const ids = [n.id, ...(n.type === "group" ? inside(n, canvas.nodes).map((c) => c.id) : [])];
       action = { kind: "move", ids, sx: e.clientX, sy: e.clientY, start: new Map(ids.map((id) => {
         const m = canvas.nodes.find((x) => x.id === id)!;
         return [id, [m.x, m.y]];
@@ -554,7 +592,7 @@ function bindStage() {
     if (pressed.href) return void window.open(pressed.href, "_blank", "noopener");
     const n = canvas.nodes.find((x) => x.id === pressed.node);
     const paper = pressed.paper ? lib().byCitekey(pressed.paper) : n?.type === "file" && a?.kind === "move" ? paperFor(n.file) : undefined;
-    if (paper) void openNotePopup(paper);
+    if (paper) void openNote(paper);
   };
   stage.onpointercancel = stage.onpointerup;
   // Links are followed above, so that dragging a card by its link doesn't open it.
@@ -606,18 +644,13 @@ function bindStage() {
   };
 }
 
-function inside(g: CNode): CNode[] {
-  return canvas.nodes.filter((n) => n !== g && n.x >= g.x && n.y >= g.y && n.x + n.width <= g.x + g.width && n.y + n.height <= g.y + g.height);
-}
-
 function select(s: typeof selected) {
   selected = s;
   render();
   const n = s?.kind === "node" ? canvas.nodes.find((x) => x.id === s.id) : undefined;
   $("map-edit").hidden = !s || n?.type === "link" || (n?.type === "file" && !paperFor(n.file));
   $("map-edit").textContent = n?.type === "file" ? "Open note" : "Edit";
-  $("map-delete").hidden = !s;
-  $("map-color").hidden = !s;
+  $("map-selection").hidden = !s;
 }
 
 function removeSelected() {
@@ -640,7 +673,7 @@ function editSelected() {
   if (selected?.kind === "edge") return editEdge(selected.id);
   const n = canvas.nodes.find((x) => x.id === selected?.id);
   const paper = n?.type === "file" ? paperFor(n.file) : undefined;
-  if (paper) void openNotePopup(paper);
+  if (paper) void openNote(paper);
   else if (n?.papers) editListCard(n);
   else if (n?.type === "text" || n?.type === "group") editNode(n);
 }
@@ -739,12 +772,24 @@ function centre(): [number, number] {
   return [(stage.clientWidth / 2 - view.x) / view.k, (stage.clientHeight / 2 - view.y) / view.k];
 }
 
-function addPaper(a: Article) {
-  const [x, y] = centre();
-  const jitter = () => Math.round((Math.random() - 0.5) * 120);
-  canvas.nodes.push({ id: uid(), type: "file", file: notePath(a.citekey), x: Math.round(x - 150) + jitter(), y: Math.round(y - 50) + jitter(), width: 300, height: 100 });
+/** Move a new card to the right until it covers no other. */
+function stepAside(node: CNode) {
+  const covers = (n: CNode) => n.type !== "group" && n.x < node.x + node.width && node.x < n.x + n.width && n.y < node.y + node.height && node.y < n.y + n.height;
+  for (let n = canvas.nodes.find(covers); n; n = canvas.nodes.find(covers)) node.x = n.x + n.width + 30;
+}
+
+function addPaper(a: Article, at?: { x: number; y: number }) {
+  const node: CNode = { id: uid(), type: "file", file: notePath(a.citekey), x: 0, y: 0, width: 300, height: 100 };
+  const last = [...canvas.nodes].sort(byPlace).pop();
+  if (at || $("map-stage").clientWidth || !last) {
+    const [x, y] = at ? toWorld(at.x, at.y) : centre();
+    Object.assign(node, { x: Math.round(x - 150), y: Math.round(y - 50) });
+  } else Object.assign(node, { x: last.x, y: last.y + last.height + 40 }); // the map isn't on screen
+  if (!at) stepAside(node);
+  canvas.nodes.push(node);
   scheduleSave();
-  render();
+  select({ kind: "node", id: node.id });
+  reveal(node);
 }
 
 $("map-add-paper").onclick = () => {
@@ -774,14 +819,10 @@ $("map-add-text").onclick = () => addText(...centre());
 
 $("map-add-list").onclick = () => {
   editing?.finish();
-  const folder = map ? mapFile(map.path).folder : "";
-  const project = lib().projects().find((p) => sameFolder(folder, p.name))?.name;
   const [x, y] = centre();
-  editList(null, project, (content) => {
+  editList(null, project() ?? undefined, (content) => {
     const node: CNode = { id: uid(), type: "text", x: Math.round(x - 170), y: Math.round(y - 190), width: 340, height: 380, ...content };
-    // Next to a card that is already there, not on top of it.
-    const covers = (n: CNode) => n.type !== "group" && n.x < node.x + node.width && node.x < n.x + n.width && n.y < node.y + node.height && node.y < n.y + n.height;
-    for (let n = canvas.nodes.find(covers); n; n = canvas.nodes.find(covers)) node.x = n.x + n.width + 30;
+    stepAside(node);
     canvas.nodes.push(node);
     scheduleSave();
     select({ kind: "node", id: node.id });

@@ -12,6 +12,15 @@ export interface MapFile {
   folder: string;
 }
 
+/** A map found in the folder. */
+export interface ListedMap extends MapFile {
+  id: string;
+  modified: string;
+}
+
+/** Where this device remembers the map a project was left at. */
+export const lastMapKey = (folder: string) => `reference-library:map:${safeName(folder).toLowerCase()}`;
+
 /** A file or folder name OneDrive accepts. */
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|#%]+/g, " ").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
 
@@ -25,9 +34,9 @@ export function mapFile(path: string): MapFile {
   return { path, name: parts[parts.length - 1].replace(/\.canvas$/, ""), folder: parts.slice(1, -1).join("/") };
 }
 
-export async function listMaps(): Promise<MapFile[]> {
+export async function listMaps(): Promise<ListedMap[]> {
   return (await drive.listFolder(MAPS_FOLDER, 2))
     .filter((f) => /.\.canvas$/.test(f.name))
-    .map((f) => mapFile(f.path))
+    .map((f) => ({ ...mapFile(f.path), id: f.id, modified: f.lastModified }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

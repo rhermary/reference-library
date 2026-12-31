@@ -33,7 +33,12 @@ export interface PanelOptions {
   onPlace?: (h: Shown) => void;
   /** Show an existing note rendered rather than in the editor. */
   startInPreview?: boolean;
+  /** Stays open under the reader and the pop-up, so it follows the changes made there. */
+  behind?: boolean;
 }
+
+/** The panel that stays open behind the others. */
+let behind: NotePanel | null = null;
 
 /** `elsewhere` is the version they are in. */
 export type Drawings = { elsewhere: string; count: number; page: number };
@@ -63,6 +68,7 @@ export class NotePanel {
     private root: HTMLElement,
     private options: PanelOptions,
   ) {
+    if (options.behind) behind = this;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") void this.flush();
     });
@@ -99,12 +105,15 @@ export class NotePanel {
     };
     this.renderHighlights();
     await closed;
+    if (behind !== this && behind?.paper?.citekey === a.citekey) await behind.flush();
     if (this.paper === a) await this.load();
   }
 
   /** Forget the paper. Resolves when its last changes are saved. */
   close(): Promise<void> {
+    const was = this.paper;
     const saved = this.flush();
+    if (was && behind !== this) void saved.then(() => (behind?.paper?.citekey === was.citekey ? behind.reload() : undefined));
     this.view?.destroy();
     this.view = null;
     this.note = null;

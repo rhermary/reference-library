@@ -6,16 +6,20 @@
 //   highlights made on the others (carry.ts).
 // - The note and the list of highlights are in notepanel.ts.
 
-import { $, app, commit, esc, lib } from "./app";
+import { $, app, commit, esc, lib, online } from "./app";
 import { set } from "./cache";
 import { carryOver, copyId, readVersion, saveCopies, type Loaded, type VersionText } from "./carry";
-import type { Article, Highlight } from "./db";
+import { READ, SEP, TO_READ, type Article, type Highlight } from "./db";
+import { mapFile, sameFolder } from "./mapfiles";
+import { placesOf } from "./mapindex";
 import { COLORS, NotePanel, type Shown } from "./notepanel";
 import { openCited, popupHooks } from "./notepopup";
 import { mergeRects } from "./passages";
 import { listVersions, mainVersion, type Version } from "./pdf";
 import { withPdf } from "./pdfsource";
 import { makeOfficial } from "./scratch";
+import { readNext } from "./readnext";
+import { allMaps } from "./views/nav";
 import * as viewer from "./viewer";
 
 let paper: Article | null = null;
@@ -54,6 +58,8 @@ export async function openPaper(a: Article, { at, bytes }: { at?: Shown; bytes?:
   versions = a.pdf_path || bytes ? [mainVersion(a)] : [];
   document.body.classList.toggle("panel-open", window.innerWidth > 900 || !a.pdf_path);
   void panel.open(a);
+  showReading(a);
+  void showPlaces(a);
   if (bytes) {
     shown = versions[0];
     viewer.showViewer(a.title);
@@ -180,6 +186,7 @@ viewer.hooks.closed = () => {
   stopPlacing();
   showVersions();
   hideToolbar();
+  $("viewer-reading").hidden = true;
   document.body.classList.remove("panel-open");
 };
 
@@ -189,6 +196,98 @@ $("viewer-note").onclick = () => {
   document.body.classList.toggle("panel-open");
   if (window.innerWidth > 900) viewer.refit();
 };
+
+// ---------- Reading status, and the next paper ----------
+
+let next: Article | undefined;
+
+/** The next paper to read that has a PDF. From a project's map, the next one of that project. */
+function nextPaper(a: Article): Article | undefined {
+  const ready = (list: Article[]) => list.filter((x) => x.pdf_path && (x.citekey !== a.citekey || x.title !== a.title));
+  const queue = ready(readNext());
+  const folder = app.openMapPath ? mapFile(app.openMapPath).folder : "";
+  const project = folder && lib().projects().find((p) => sameFolder(folder, p.name))?.name;
+  const mine = project ? (queue.find((x) => (x.projects ?? "").split(SEP).includes(project)) ?? ready(lib().search({ project, read: TO_READ }))[0]) : undefined;
+  return mine ?? queue[0];
+}
+
+function showReading(a: Article): void {
+  // Papers to review have their own status.
+  $("viewer-reading").hidden = !!a.note_path;
+  if (a.note_path) return;
+  const { read } = lib().get(a.citekey, a.title) ?? a;
+  $("viewer-status").innerHTML = lib()
+    .statuses()
+    .map((s) => `<option value="${s.read}" ${s.read === read ? "selected" : ""}>${esc(s.meaning)}</option>`)
+    .join("");
+  next = nextPaper(a);
+  const button = $("viewer-next");
+  button.textContent = next ? "Read, open next" : "Mark as read";
+  button.title = next ? `Next: ${next.title}` : "";
+  button.hidden = !next && read === READ;
+}
+
+async function setStatus(a: Article, read: number): Promise<void> {
+  await commit({ kind: "status", citekey: a.citekey, title: a.title, read });
+  app.refresh();
+  app.redrawMap();
+}
+
+$<HTMLSelectElement>("viewer-status").onchange = async (e) => {
+  const a = paper;
+  if (!a) return;
+  await setStatus(a, Number((e.target as HTMLSelectElement).value));
+  if (paper === a) showReading(a);
+};
+
+$("viewer-next").onclick = async () => {
+  const a = paper;
+  if (!a) return;
+  const then = next;
+  await setStatus(a, READ);
+  if (paper !== a) return;
+  if (then) await openPaper(then);
+  else showReading(a);
+};
+
+// ---------- The paper on the maps ----------
+
+async function showPlaces(a: Article): Promise<void> {
+  if (!online() || a.note_path) return;
+  const box = document.createElement("section");
+  box.className = "on-maps";
+  box.setAttribute("aria-label", "On your maps");
+  const maps = allMaps();
+  const places = await placesOf(a, maps);
+  if (paper !== a) return;
+  const names = lib().projects();
+  const label = (m: { name: string; folder: string }) => esc([names.find((p) => sameFolder(m.folder, p.name))?.name ?? m.folder, m.name].filter(Boolean).join(" / "));
+  const line = (sign: string, says: string, x: { name: string; label?: string }) =>
+    `<li><span aria-label="${says}">${sign}</span> ${esc(x.name)}${x.label ? ` <span class="muted">${esc(x.label)}</span>` : ""}</li>`;
+  const others = maps.filter((m) => !places.some((p) => p.map.path === m.path));
+  box.innerHTML = `
+    <div class="on-maps-head"><h3>On your maps</h3>
+      ${others.length ? `<select class="small" aria-label="Put on another map"><option value="">+ Put on a map…</option>${others.map((m) => `<option value="${esc(m.path)}">${label(m)}</option>`).join("")}</select>` : ""}</div>
+    ${places
+      .map(
+        (p) => `<div class="place"><button class="link" data-path="${esc(p.map.path)}">${label(p.map)}</button>
+          ${p.list ? `<p class="muted small">In the list “${esc(p.list)}”</p>` : ""}
+          ${p.from.length + p.to.length ? `<ul>${p.from.map((x) => line("←", "from", x)).join("")}${p.to.map((x) => line("→", "to", x)).join("")}</ul>` : ""}</div>`,
+      )
+      .join("")}
+    ${places.length ? "" : `<p class="muted small">Not on a map yet.</p>`}`;
+  const open = async (path: string, how: { at?: Article; add?: Article }) => {
+    viewer.closeViewer();
+    await (await import("./maps")).openMap(path, how);
+  };
+  box.onclick = (e) => {
+    const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path]")?.dataset.path;
+    if (path) void open(path, { at: a });
+  };
+  // On the map, so that it can be put in its place and linked there.
+  box.querySelector("select")?.addEventListener("change", (e) => void open((e.target as HTMLSelectElement).value, { add: a }));
+  $("reader-panel").appendChild(box);
+}
 
 // ---------- Reading the highlights of every version ----------
 

@@ -164,6 +164,10 @@
         <select id="viewer-version" class="small" aria-label="Version of the PDF" hidden></select>
         <button id="viewer-official" class="ghost small" hidden>This is the official one</button>
         <a id="viewer-external" target="_blank" rel="noopener">Open in OneDrive</a>
+        <span id="viewer-reading" class="row" hidden>
+          <select id="viewer-status" class="small" aria-label="Reading status"></select>
+          <button id="viewer-next" class="small"></button>
+        </span>
         <button id="viewer-note" class="small">Note</button>
       </div>
       <div id="viewer-placing" role="status" hidden><span></span><button class="ghost small">Cancel</button></div>
@@ -177,24 +181,44 @@
       <div class="viewer-bar">
         <button class="nav-toggle ghost small" aria-label="Show or hide the sidebar">☰</button>
         <span id="maps-title"></span>
-        <span id="maps-tools" class="row" hidden>
-          <button id="map-add-paper" class="small">+ Paper</button>
-          <button id="map-add-text" class="ghost small">+ Card</button>
-          <button id="map-add-list" class="ghost small">+ List</button>
-          <button id="map-add-group" class="ghost small">+ Group</button>
-          <button id="map-edit" class="small" hidden>Edit</button>
-          <select id="map-color" class="small" hidden title="Colour">
-            <option value="">Colour…</option><option value="1">Red</option><option value="2">Orange</option><option value="3">Yellow</option>
-            <option value="4">Green</option><option value="5">Blue</option><option value="6">Purple</option>
-          </select>
-          <button id="map-delete" class="ghost small danger" hidden title="Delete">🗑</button>
-          <select id="map-project" class="small" title="Project this map belongs to"></select>
-          <button id="map-fit" class="ghost small" title="Show everything">⤢</button>
-          <span id="map-state" class="muted small"></span>
-        </span>
+        <span id="maps-tabs" role="group" aria-label="Maps of this project"></span>
+        <span id="map-state" class="muted small" role="status"></span>
         <button id="maps-close" class="ghost small" aria-label="Close the map">✕</button>
       </div>
-      <div id="maps-body"></div>
+      <div id="maps-modes" role="group" aria-label="View" hidden>
+        <button class="small" data-mode="outline">Outline</button>
+        <button class="small" data-mode="map">Map</button>
+        <button class="small" data-mode="papers">Papers</button>
+      </div>
+      <div class="maps-main">
+        <aside id="map-papers" aria-label="Papers of the project">
+          <input id="map-papers-q" type="search" placeholder="Find a paper…" aria-label="Find a paper" />
+          <div id="map-papers-lists"></div>
+          <button id="map-list-btn" class="link" data-project="" data-list>All its papers, with filters</button>
+        </aside>
+        <div id="map-outline"></div>
+        <div class="map-middle">
+          <div id="maps-tools" hidden>
+            <button id="map-papers-btn" class="ghost small" aria-pressed="true" title="Show or hide the papers">Papers</button>
+            <button id="map-add-paper" class="small">+ Paper</button>
+            <button id="map-add-text" class="ghost small">+ Card</button>
+            <button id="map-add-list" class="ghost small">+ List</button>
+            <button id="map-add-group" class="ghost small">+ Group</button>
+            <select id="map-project" class="small" title="Project this map belongs to"></select>
+            <button id="map-fit" class="ghost small" title="Show everything">⤢</button>
+          </div>
+          <div id="maps-body"></div>
+          <div id="map-selection" hidden>
+            <button id="map-edit" class="small">Edit</button>
+            <select id="map-color" class="small" title="Colour" aria-label="Colour">
+              <option value="">Colour…</option><option value="1">Red</option><option value="2">Orange</option><option value="3">Yellow</option>
+              <option value="4">Green</option><option value="5">Blue</option><option value="6">Purple</option>
+            </select>
+            <button id="map-delete" class="ghost small danger" title="Delete" aria-label="Delete">🗑</button>
+          </div>
+        </div>
+        <aside id="map-note" aria-label="Note" hidden></aside>
+      </div>
     </div>
 
     <div id="drop-hint" popover="manual" hidden><p id="drop-text"></p></div>

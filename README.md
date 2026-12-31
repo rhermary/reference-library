@@ -38,6 +38,10 @@ The page you stopped at and the order are saved in `database.changes.json` (tabl
 - **+ List** on a map adds a card listing papers: either those matching a filter (project, status, tag, venue, year),
   which follows the library, or papers you choose. Obsidian shows it as a text card with links. For a filter,
   that text is the list as it was when the map was last saved.
+- A project opens on its map: its papers on the left (drag one onto the map, or press **+**), the note of a paper on the right.
+  On a phone the map is also an outline, which follows its links and groups. **All its papers, with filters** shows the list.
+- In the reader, **Read, open next** marks the paper as read and opens the next one to read, from the project whose map is open if there is one.
+  **On your maps** shows what the paper is linked to, and puts it on another map.
 - Mind maps are Obsidian canvases in `Maps/<project>/<name>.canvas`. Maps directly in `Maps/` belong to no project.
 
 ## Correcting a venue
