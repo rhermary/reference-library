@@ -31,6 +31,7 @@ The app opens on **Today**:
   A PDF only opened for a moment doesn't count. **Mark as read** takes the paper off.
 - **Read next:** the papers with the status *To Read*. **Change the order** moves them; the ones you haven't ordered follow, newest first.
   **Edit > Read this next** on a paper in the library puts it at the top.
+- **Daily suggestions**, under Read next, when there is a daily list (see Suggestions): the papers you haven't decided on, the last day first. **Add** puts one in the library and in Read next, `✕` dismisses it, and its title shows why it was picked.
 - **Coming up:** your reviews, and the next deadlines of the 20 venues you have the most papers from or whose dates you entered.
 - **Today's note:** a preview. Click it to write in the Dailies tab.
   `@` cites a paper, and tasks (`- [ ]`) can be ticked in the preview. Search doesn't look in these notes yet.

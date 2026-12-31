@@ -15,9 +15,12 @@ import { nextDeadlines, openDay } from "./calendar";
 import { waiting } from "./inbox";
 import { go } from "./nav";
 import { filters } from "./sidebar";
+import { dailyHtml } from "./suggestions";
 import { openDaily } from "./writing";
 
 const FEW = 5;
+/** With daily suggestions under them, so that both are in sight. */
+const FEWER = 3;
 const DATES = 4;
 
 let queue: Article[] = [];
@@ -141,7 +144,9 @@ function renderReading(): void {
 
 function renderNext(): void {
   queue = readNext().filter((a) => a.citekey !== current?.citekey || a.title !== current.title);
-  const shown = all ? queue : queue.slice(0, FEW);
+  const daily = online() ? dailyHtml() : "";
+  const few = daily ? FEWER : FEW;
+  const shown = all ? queue : queue.slice(0, few);
   const total = lib().count({ read: -1 }) - Number(current?.read === -1);
   const n = waiting();
   $("today-next").innerHTML = `
@@ -153,8 +158,9 @@ function renderNext(): void {
         ? `<ol class="queue">${shown.map(rowHtml).join("")}</ol>`
         : `<p class="muted">Nothing to read. Give papers the status “To Read” in the library, and they will be here.</p>`
     }
-    ${queue.length > FEW ? `<button class="link" data-act="all">${all ? "Show fewer" : `See all ${total.toLocaleString()} to read`}</button>` : ""}
+    ${queue.length > few ? `<button class="link" data-act="all">${all ? "Show fewer" : `See all ${total.toLocaleString()} to read`}</button>` : ""}
     ${all && total > queue.length ? `<p class="muted">Showing the first ${queue.length}.</p>` : ""}
+    ${daily}
     ${n ? `<p class="today-inbox"><span>${n} PDF${n === 1 ? " is" : "s are"} waiting to be added</span><button class="link" data-act="inbox">Sort ${n === 1 ? "it" : "them"}</button></p>` : ""}`;
 }
 

@@ -8,7 +8,7 @@ import { normTitle, TO_READ, type Article } from "../db";
 import * as store from "../suggestions";
 import type { Suggestion } from "../suggestions";
 import { dayText } from "../dailynote";
-import { hasAcronym } from "../venues";
+import { hasAcronym, shortVenue } from "../venues";
 import { openAdd } from "./add";
 import { paperMeta } from "./inbox";
 
@@ -46,7 +46,12 @@ export function initSuggestions(draw: () => void): void {
   store.hooks.changed = () => {
     draw();
     app.navChanged();
+    app.todayChanged();
   };
+  $("today").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sug]");
+    if (b) void actToday(b).catch((err: Error) => alert(`That didn't work: ${err.message}`));
+  });
   $("topic").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sug]");
     if (b) void act(b).catch((err: Error) => alert(`That didn't work: ${err.message}`));
@@ -161,18 +166,19 @@ async function act(b: HTMLElement): Promise<void> {
   focus();
 }
 
-async function add(p: Suggestion): Promise<void> {
+/** `page` is where to say that it was added. */
+async function add(p: Suggestion, page = ASKED + cardOf(p)): Promise<void> {
   const project = projects.get(cardOf(p)) ?? "";
   const candidate = { title: p.title, authors: p.authors, venue: p.venue, year: p.year, link: p.link, pdfLink: p.pdfLink, source: "dblp" as const };
   const finish = async (a: Article) => {
     if (project) await commit({ kind: "assign", citekey: a.citekey, title: a.title, project, on: true });
-    say(ASKED + cardOf(p), `Added ${a.citekey}${project ? ` to ${project}` : ""}. It is in Read next.`);
+    say(page, `Added ${a.citekey}${project ? ` to ${project}` : ""}. It is in Read next.`);
     await store.setState(p, "added");
     app.refresh();
   };
   // Added on another device since the page was drawn.
   const there = inLibrary([p]).get(normTitle(p.title));
-  if (there) return redraw();
+  if (there) return store.hooks.changed();
   // The citekey and the folder of the PDF need these: ask for what is missing.
   if (!p.authors.length || !p.year || (p.venue && !hasAcronym(p.venue))) return openAdd("", (a) => void finish(a), { candidate });
   const citekey = uniqueCitekey(makeCitekey(p.authors[0], p.year, p.title), (k) => lib().hasCitekey(k));
@@ -211,7 +217,7 @@ function paperHtml(p: Suggestion, known: Article | undefined): string {
 /** 0: to decide on, 1: kept for later, 2: in the library already. */
 const rankIn = (known: Map<string, Article>) => (p: Suggestion) => (known.has(normTitle(p.title)) ? 2 : p.state === "later" ? 1 : 0);
 
-const doneHtml = () => (done && doneOn === (app.openTopic ?? "") ? `<p role="status">${esc(done)} ${undo.length ? button("undo", "Undo") : ""}${back.length ? button("back", back.length === 1 ? "Bring it back" : "Bring them back") : ""}</p>` : "");
+const doneHtml = (page = app.openTopic ?? "") => (done && doneOn === page ? `<p role="status">${esc(done)} ${undo.length ? button("undo", "Undo") : ""}${back.length ? button("back", back.length === 1 ? "Bring it back" : "Bring them back") : ""}</p>` : "");
 const problemHtml = () =>
   store.problem ? `<p class="warn">Suggestions are only saved on this device for now: ${esc(store.problem)} ${button("sync", "Try again")}</p>` : "";
 
@@ -276,4 +282,50 @@ export function suggestionsHtml(): string {
       <li class="tile"><label class="tile-open add-list"><span class="tile-picture"><span class="plus-card" aria-hidden="true">+</span></span><span class="title">Add a list</span>
         <span class="meta">Choose the file, or drop it here</span><input type="file" accept="application/json,.json" multiple /></label></li></ul>
   </section>`;
+}
+
+// ---------- On the Today page ----------
+
+const TODAY = "today";
+const FEW = 3;
+let onToday: Suggestion[] = [];
+
+/** The papers of the daily lists that aren't decided on, the last day first, to go under Read next. */
+export function dailyHtml(): string {
+  const list = store.open().filter((p) => p.daily && p.state === "new");
+  const known = inLibrary(list);
+  const left = list.filter((p) => !known.has(normTitle(p.title))).sort((a, b) => b.daily.localeCompare(a.daily));
+  onToday = left.slice(0, FEW);
+  const said = doneHtml(TODAY);
+  if (!left.length && !said) return "";
+  const day = left[0]?.daily;
+  // With several days left, their cards are on Scratch.
+  const oneDay = left.every((p) => p.daily === day);
+  return `<div class="today-title today-daily"><h3>Daily suggestions${left.length ? ` <span class="muted">${left.length} new</span>` : ""}</h3>
+      ${left.length ? `<button type="button" class="link" data-sug="all" data-of="${oneDay ? esc(DAILY + day) : ""}">See ${left.length > FEW ? `all ${left.length}` : "why"}</button>` : ""}</div>
+    ${said}
+    ${left.length ? "" : `<p class="muted">You've gone through them all.</p>`}
+    <ul class="queue suggested">${onToday
+      .map(
+        (p, n) => `<li data-suggested="${n}">
+        <button type="button" class="paper" data-sug="see" title="${esc(p.why || p.title)}"><span class="title">${esc(p.title)}</span><span class="meta">${[p.topic, [shortVenue(p.venue), p.year || ""].filter(Boolean).join(" ")].filter(Boolean).map(esc).join(" · ")}</span></button>
+        ${button("add", "Add", false, 'title="Add to library, to read"')}${button("dismissed", "✕", false, 'title="Dismiss" aria-label="Dismiss"')}</li>`,
+      )
+      .join("")}</ul>`;
+}
+
+async function actToday(b: HTMLElement): Promise<void> {
+  const what = b.dataset.sug!;
+  if (what === "undo") return act(b);
+  if (what === "all") return app.showTopic(b.dataset.of ? ASKED + b.dataset.of : "");
+  const n = Number(b.closest<HTMLElement>("[data-suggested]")!.dataset.suggested);
+  const p = onToday[n];
+  if (what === "see") return showSuggestion(p);
+  if (what === "add") await add(p, TODAY);
+  else {
+    say(TODAY, `Dismissed “${p.title}”.`, [p]);
+    await store.setState(p, "dismissed");
+  }
+  // The next paper takes its place.
+  $("today").querySelector<HTMLElement>(`[data-suggested="${n}"] [data-sug=${what}]`)?.focus();
 }
