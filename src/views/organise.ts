@@ -4,6 +4,8 @@
 import { $, app, commit, esc, lib, closePanel, showPanel, today } from "../app";
 import type { Article } from "../db";
 import * as drive from "../drive";
+import { get, set } from "../cache";
+import { whichPaper } from "../identify";
 import { queryFromFileName } from "../lookup";
 import { pdfPathFor } from "../pdf";
 import { scratchFolder } from "../scratch";
@@ -16,6 +18,39 @@ interface Planned {
   target: string;
   /** An extra copy, <citekey>.<source>[.n].pdf: it follows the paper's PDF, but isn't the one that opens. */
   extra?: boolean;
+}
+
+const MOVING = / \(moving\)$/;
+/** On OneDrive: file id -> title of the paper it was found to be, so that clashing PDFs are read only once. */
+const CHECKED_KEY = "organise:checked";
+
+/** Decide which paper each PDF with an ambiguous name is by reading its first page. */
+async function settleClashes(
+  clashing: { file: drive.FileEntry; papers: Article[] }[],
+  place: (file: drive.FileEntry, article: Article) => void,
+): Promise<void> {
+  // In a local folder a file's id is its path, which says nothing about what is in it.
+  const remember = drive.hasRecycleBin();
+  const checked = (remember && (await get<Record<string, string>>(CHECKED_KEY))) || {};
+  const queue = [...clashing];
+  let done = 0;
+  const work = async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      const { file, papers } = c;
+      $("org-msg").textContent = `Reading ${clashing.length} PDFs whose name could be one of several papers: ${++done} / ${clashing.length}…`;
+      let paper = papers.find((a) => a.title === checked[file.id]);
+      if (!paper) {
+        paper = await drive.downloadById(file.id).then((bytes) => whichPaper(bytes, papers)).catch(() => undefined);
+        if (paper) checked[file.id] = paper.title;
+      }
+      // Page 1 doesn't say: leave a PDF that is in some paper's place there, and ask about the others.
+      paper ??= papers.find((a) => pdfPathFor(a) === file.path);
+      if (paper) place(file, paper);
+      else unmatched.push(file);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, work));
+  if (remember && clashing.length) await set(CHECKED_KEY, checked);
 }
 
 /** Moves that may fail in a row before giving up on the rest. */
@@ -36,6 +71,12 @@ export async function openOrganise(): Promise<void> {
     return;
   }
 
+  const shared = lib().sharedCitekeys();
+  if (shared) {
+    $("org-msg").textContent = `${shared} papers in this database share their citekey with another one, so their PDFs can't be told apart. Run tools/unique_citekeys.py on the database first (see the README), upload it, and try again. Nothing was moved.`;
+    return;
+  }
+
   const index = lib().pdfNameIndex();
   planned = [];
   unmatched = [];
@@ -43,29 +84,13 @@ export async function openOrganise(): Promise<void> {
   const known: { citekey: string; title: string; path: string }[] = [];
   let extra = 0;
   let waiting = 0;
-  for (const file of files) {
-    const base = file.name.replace(/\.pdf$/i, "").toLowerCase();
-    // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
-    const copy = base.match(/^(.+)\.(official|arxiv|submission|unknown|tocheck)(\.\d+)?$/);
-    if (copy) {
-      extra++;
-      const paper = lib().byCitekey(index.get(copy[1])?.citekey ?? "");
-      if (paper?.citekey.toLowerCase() === copy[1]) {
-        const target = `${pdfPathFor(paper).replace(/\/[^/]*$/, "")}/${file.name}`;
-        if (target !== file.path) planned.push({ file, article: paper, target, extra: true });
-      }
-      continue;
-    }
-    const article = index.get(base);
-    if (!article && file.path.startsWith(`${scratchFolder()}/`)) {
-      waiting++;
-      continue;
-    }
-    if (!article) {
-      unmatched.push(file);
-      continue;
-    }
+  const copies: { file: drive.FileEntry; key: string }[] = [];
+  const clashing: { file: drive.FileEntry; papers: Article[] }[] = [];
+  const found = new Set<string>();
+
+  const place = (file: drive.FileEntry, article: Article) => {
     const target = pdfPathFor(article);
+    found.add(article.citekey);
     if (target === file.path) {
       inPlace++;
       // Make sure the database knows where it is.
@@ -73,6 +98,36 @@ export async function openOrganise(): Promise<void> {
     } else {
       planned.push({ file, article, target });
     }
+  };
+
+  for (const file of files) {
+    // "(moving)": left by a run that was interrupted halfway through a swap.
+    const base = file.name.replace(/\.pdf$/i, "").replace(MOVING, "").toLowerCase();
+    // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
+    const copy = base.match(/^(.+)\.(official|arxiv|submission|unknown|tocheck)(\.\d+)?$/);
+    const papers = index.get(copy ? copy[1] : base) ?? [];
+    if (copy) {
+      extra++;
+      copies.push({ file, key: copy[1] });
+    } else if (papers.length > 1) clashing.push({ file, papers });
+    else if (papers.length) place(file, papers[0]);
+    else if (file.path.startsWith(`${scratchFolder()}/`)) waiting++;
+    else unmatched.push(file);
+  }
+
+  await settleClashes(clashing, place);
+
+  // A paper that lost its PDF to the paper it really belongs to has none until its own is found.
+  for (const a of new Set(clashing.flatMap((c) => c.papers))) {
+    if (a.pdf_path && !found.has(a.citekey) && !unmatched.some((f) => f.path === a.pdf_path)) {
+      known.push({ citekey: a.citekey, title: a.title, path: "" });
+    }
+  }
+  for (const { file, key } of copies) {
+    const paper = (index.get(key) ?? []).find((a) => a.citekey.toLowerCase() === key);
+    if (!paper) continue;
+    const target = `${pdfPathFor(paper).replace(/\/[^/]*$/, "")}/${file.name}`;
+    if (target !== file.path) planned.push({ file, article: paper, target, extra: true });
   }
   // One change for all of them: tens of thousands of PDFs must not mean tens of thousands of saves.
   if (known.length) await commit({ kind: "pdfs", items: known, date: today() });
@@ -189,18 +244,32 @@ async function runMoves(button: HTMLButtonElement) {
     batch = [];
     if (items.length) await commit({ kind: "pdfs", items, date: today() });
   };
+  // A PDF standing where another one has to go steps aside first.
+  const targets = new Set(planned.map((p) => p.target.toLowerCase()));
+  for (const p of planned.filter((x) => targets.has(x.file.path.toLowerCase()))) {
+    const cut = p.file.path.lastIndexOf("/");
+    const name = p.file.name.replace(/\.pdf$/i, "").replace(MOVING, "") + " (moving).pdf";
+    try {
+      const item = await drive.moveItem(p.file.id, p.file.path.slice(0, cut), name);
+      p.file = { ...p.file, id: item.id, name, path: `${p.file.path.slice(0, cut)}/${name}` };
+    } catch (err) {
+      failed.push(`${p.file.path}: ${(err as Error).message}`);
+    }
+  }
   // Several at once, since each move mostly waits for OneDrive. Stop if nothing works.
   const queue = [...planned];
   let failuresInARow = 0;
   const work = async () => {
     for (let p = queue.shift(); p && failuresInARow < STOP_AFTER; p = queue.shift()) {
       try {
-        const path = await move(p.file, p.target);
+        const path = p.target;
+        await drive.moveItem(p.file.id, path.slice(0, path.lastIndexOf("/")), path.slice(path.lastIndexOf("/") + 1));
         if (!p.extra) batch.push({ citekey: p.article.citekey, title: p.article.title, path });
         failuresInARow = 0;
       } catch (err) {
-        failed.push(`${p.file.path}: ${(err as Error).message}`);
-        failuresInARow++;
+        const taken = String((err as Error).message).includes("(409)");
+        failed.push(`${p.file.path}: ${taken ? `${p.target} already exists, so this one was left where it is` : (err as Error).message}`);
+        if (!taken) failuresInARow++;
       }
       done++;
       if (batch.length >= 50) await flush();

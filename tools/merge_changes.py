@@ -44,6 +44,9 @@ def ensure_schema(db: sqlite3.Connection) -> None:
 
 
 def set_pdf(db: sqlite3.Connection, p: dict, date: str) -> None:
+    if not p["path"]:  # the paper has no PDF
+        db.execute("DELETE FROM pdf_files WHERE citekey = ? AND title = ?", (p["citekey"], p["title"]))
+        return
     db.execute(
         "INSERT INTO pdf_files (citekey, title, path, added, source, source_detail) VALUES (?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(citekey, title) DO UPDATE SET path = excluded.path, "

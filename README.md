@@ -105,6 +105,7 @@ with a suggestion read from page 1, and confirmed in the app (Edit > My PDF is).
 Extra copies of a paper are kept next to the main one as `<citekey>.<source>.pdf`.
 Then upload the PDFs, and the database as `database.sqlite`, to the app folder.
 For PDFs already on OneDrive, **Tools > Organise PDFs** in the app moves them to the same places.
+PDFs whose name could belong to several papers are matched by the title on their first page. The database needs unique citekeys first.
 
 ## Getting your changes into the database file
 

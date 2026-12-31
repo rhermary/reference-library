@@ -432,14 +432,33 @@ export class Library {
     return this.rows<Article>(`${Library.SELECT} WHERE a.link LIKE ? ESCAPE '\\' OR a.PDF_link LIKE ? ESCAPE '\\'`, [like, like]);
   }
 
-  /** Every way a PDF filename might refer to an article: citekey or the crawler's file name. */
-  pdfNameIndex(): Map<string, Article> {
-    const index = new Map<string, Article>();
+  /**
+   * Which papers a PDF's file name (without .pdf, in lower case) can belong to. A name is a citekey,
+   * an old citekey, or the crawler's file name, and those can clash: Li2025MaRSAF was the crawler's name
+   * for one paper and, but for its capitals, the citekey of another. All papers whose names clash,
+   * directly or through another paper, come together, so the caller can look inside the PDF.
+   */
+  pdfNameIndex(): Map<string, Article[]> {
     const all = this.rows<Article>(Library.SELECT);
-    // The crawler's names go last, so they win: Li2024ASO.pdf can be a crawled file of a paper whose citekey changed.
-    for (const a of all) index.set(a.citekey.toLowerCase(), a);
-    for (const a of all) if (a.filename) index.set(a.filename.toLowerCase(), a);
+    const old = new Map<string, string>();
+    for (const [key, now] of this.renames) old.set(now, (JSON.parse(key) as string[])[0]);
+    const namesOf = (a: Article) => [a.citekey, a.filename, old.get(a.citekey)].filter(Boolean).map((n) => n!.toLowerCase());
+    const direct = new Map<string, Article[]>();
+    for (const a of all) for (const n of new Set(namesOf(a))) direct.set(n, [...(direct.get(n) ?? []), a]);
+    const index = new Map(direct);
+    for (const [name, papers] of direct) {
+      if (papers.length < 2) continue;
+      const group = new Set(papers);
+      for (const a of group) for (const n of namesOf(a)) for (const b of direct.get(n)!) group.add(b);
+      for (const a of group) for (const n of namesOf(a)) index.set(n, [...group]);
+      index.set(name, [...group]);
+    }
     return index;
+  }
+
+  /** How many papers share their citekey with another one (upper/lower case ignored). */
+  sharedCitekeys(): number {
+    return Number(this.value("SELECT COALESCE(SUM(n), 0) FROM (SELECT COUNT(*) AS n FROM articles GROUP BY lower(citekey) HAVING n > 1)"));
   }
 
   /** Goes up with every change, so views know when to look papers up again. */
@@ -554,6 +573,11 @@ export class Library {
 
   /** Record where a paper's PDF is. A known source is kept if the new record doesn't have one. */
   private setPdf(p: { citekey: string; title: string; path: string; source?: string; detail?: string }, date: string) {
+    // No path: the paper has no PDF, e.g. because the one recorded turned out to be another paper's.
+    if (!p.path) {
+      this.db.run("DELETE FROM pdf_files WHERE citekey = ? AND title = ?", [p.citekey, p.title]);
+      return;
+    }
     this.db.run(
       `INSERT INTO pdf_files (citekey, title, path, added, source, source_detail) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(citekey, title) DO UPDATE SET path = excluded.path,
