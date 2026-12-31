@@ -137,21 +137,21 @@ in a folder on this computer it can only do so when the name of the PDF stays th
 ### Topics
 
 The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. The **Scratch** page
-shows them as folders, next to the PDFs that are in none, each with a picture of its first page. **+ Folder** makes a new one. Drop PDFs on a folder to keep them there, and drag a PDF onto a folder to file it.
+shows them as loose papers, next to the PDFs that are in none, each with a picture of its first page. **+ Folder** makes a new one. Drop PDFs on a folder to keep them there, and drag a PDF onto a folder to file it.
 From the **⋯** of a PDF you can move it to another topic, delete it, or find its paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
 ### Suggestions
 
-**Suggestions**, at the bottom of the Scratch page, holds papers found for you, such as a list made by Claude, that you haven't decided on.
-There is a card for each question you asked. Click it for its papers, with the reason each was picked. **Add a list** makes a new card from a `.json` file; dropping the file anywhere in the app does the same. A card goes away when nothing is left to decide in it.
+**Suggestions**, at the top of the Scratch page, holds papers found for you, such as a list made by Claude, that you haven't decided on.
+There is a card for each question you asked, drawn as a folder, and for each daily list, drawn as a calendar page. Click it for its papers, with the reason each was picked. **Add a list** makes a new card from a `.json` file; dropping the file anywhere in the app does the same. A card goes away when nothing is left to decide in it.
 
 - **Add to library** gives the paper its citekey and the status *To Read*, and puts it in the project chosen at the top. If the venue is unknown, or something is missing, it asks.
-- **Keep for later** leaves it there. **Dismiss** takes it away, and it isn't suggested again by a later list. **Dismiss the rest** does that for all that are left.
+- **Keep for later** leaves it there. **Dismiss** takes it away, and it isn't suggested again by a later list. **Dismiss the rest** does that for all that are left. To get dismissed papers back, open the same list again.
 - Papers you already have, found by their title, are marked.
 
 Suggestions are saved in `suggestions.json`, next to the database and apart from it: they are not in the library, its counts or the maps. **Search everything** lists them on their own.
-A list looks like this. Only `title` is required, and a paper can have its own `topic`:
+A list looks like this. Only `title` is required, and a paper can have its own `topic`. A daily list also has its day, `"daily": "2027-01-04"`:
 
 ```json
 { "version": 1, "topic": "Diffusion for imputation", "suggestions": [

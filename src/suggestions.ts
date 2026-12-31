@@ -34,6 +34,8 @@ export interface Found {
 export interface Suggestion extends Found {
   /** What was asked for. */
   topic: string;
+  /** The day (YYYY-MM-DD) of the daily list it is from, "" when it answers a question. */
+  daily: string;
   state: State;
   /** When it was suggested, and when its state last changed: ISO dates. */
   date: string;
@@ -67,12 +69,14 @@ function readFound(p: Record<string, unknown>): Found {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
+const dayIn = (v: unknown) => (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(text(v)) ? text(v) : "");
+
 /** The papers of a file, "" as topic when it doesn't say. Throws when it isn't a list of suggestions. */
 function parse(bytes: Uint8Array): Record<string, unknown>[] {
   const file: unknown = JSON.parse(new TextDecoder().decode(bytes));
   if (!isObject(file) || !Array.isArray(file.suggestions)) throw new Error("it is not a list of suggestions");
   if (file.version !== VERSION) throw new Error("it was made for a newer version of the app. Reload the page to update");
-  return file.suggestions.filter(isObject).map((p) => ({ topic: file.topic, ...p }));
+  return file.suggestions.filter(isObject).map((p) => ({ topic: file.topic, daily: file.daily, ...p }));
 }
 
 const keyOf = (p: { title: string }) => normTitle(p.title) || p.title;
@@ -128,6 +132,7 @@ function decode(bytes: Uint8Array): Suggestion[] {
   return parse(bytes).map((p) => ({
     ...readFound(p),
     topic: text(p.topic),
+    daily: dayIn(p.daily),
     state: STATES.includes(p.state as State) ? (p.state as State) : "new",
     date: text(p.date),
     changed: text(p.changed),
@@ -191,43 +196,36 @@ async function changed(): Promise<void> {
   timer = window.setTimeout(() => void sync(), SAVE_DELAY);
 }
 
-export async function setState(p: Suggestion, state: State): Promise<void> {
-  papers.set(keyOf(p), { ...p, state, changed: new Date().toISOString() });
-  await changed();
+export const setState = (p: Suggestion, state: State): Promise<void> => put([{ ...p, state }]);
+
+/** The paper as it is here, whatever was decided about it. */
+export const find = (p: { title: string }) => papers.get(keyOf(p));
+
+/** Put papers on the list, or back on it. */
+export async function put(list: Suggestion[]): Promise<void> {
+  const now = new Date().toISOString();
+  for (const p of list) papers.set(keyOf(p), { ...p, changed: now });
+  if (list.length) await changed();
 }
 
-export interface Received {
-  topics: string[];
-  added: number;
-  /** Suggested before, whatever was decided then. */
-  known: number;
-}
-
-/** Add the papers of a list. Those suggested before stay as they are. */
-export async function receive(name: string, bytes: Uint8Array): Promise<Received> {
+/** Read a list of suggestions from a file. The papers are not put on the list here yet: see put(). */
+export async function read(name: string, bytes: Uint8Array): Promise<Suggestion[]> {
   let list: Record<string, unknown>[];
   try {
     list = parse(bytes);
   } catch (err) {
     throw new Error(`${name} can't be used: ${err instanceof SyntaxError ? "it is not a list of suggestions" : (err as Error).message}.`);
   }
+  const now = new Date().toISOString();
+  const found = new Map<string, Suggestion>();
+  for (const p of list) {
+    const daily = dayIn(p.daily);
+    const topic = text(p.topic) || (daily ? "" : name.replace(/\.json$/i, ""));
+    const paper: Suggestion = { ...readFound(p), topic, daily, state: "new", date: now, changed: now };
+    if (paper.title && !found.has(keyOf(paper))) found.set(keyOf(paper), paper);
+  }
+  if (!found.size) throw new Error(`${name} has no papers in it.`);
   // What was decided on another device counts too. Without a connection, that is sorted out later.
   await sync();
-  const now = new Date().toISOString();
-  const result: Received = { topics: [], added: 0, known: 0 };
-  for (const p of list) {
-    const found = readFound(p);
-    if (!found.title) continue;
-    const topic = text(p.topic) || name.replace(/\.json$/i, "");
-    if (papers.has(keyOf(found))) {
-      result.known++;
-      continue;
-    }
-    papers.set(keyOf(found), { ...found, topic, state: "new", date: now, changed: now });
-    if (!result.topics.includes(topic)) result.topics.push(topic);
-    result.added++;
-  }
-  if (!result.added && !result.known) throw new Error(`${name} has no papers in it.`);
-  if (result.added) await changed();
-  return result;
+  return [...found.values()];
 }

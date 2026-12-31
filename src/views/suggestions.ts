@@ -1,5 +1,5 @@
 // Suggestions: papers found for the user. The Scratch page has a card for each question that was
-// asked, laid out like the folders, and a card opens a page with its papers.
+// asked and for each daily list, and a card opens a page with its papers.
 // Nothing here is in the library until it is added.
 
 import { $, app, commit, esc, lib, readFile, showPanel, today } from "../app";
@@ -7,6 +7,7 @@ import { makeCitekey, uniqueCitekey } from "../citekey";
 import { normTitle, TO_READ, type Article } from "../db";
 import * as store from "../suggestions";
 import type { Suggestion } from "../suggestions";
+import { dayText } from "../dailynote";
 import { hasAcronym } from "../venues";
 import { openAdd } from "./add";
 import { paperMeta } from "./inbox";
@@ -18,9 +19,14 @@ import { paperMeta } from "./inbox";
 const ASKED = "?";
 export const questionOf = (topic: string | null) => (topic?.startsWith(ASKED) ? topic.slice(ASKED.length) : null);
 
+const DAILY = "daily:";
+/** The card a paper is on: that of its day, or of its question. */
+const cardOf = (p: Suggestion) => (p.daily ? DAILY + p.daily : p.topic);
+const dayOf = (card: string) => (card.startsWith(DAILY) ? card.slice(DAILY.length) : null);
+
 /** The papers whose abstract is shown. */
 const abstracts = new Set<string>();
-/** The project new papers of a topic go in. */
+/** The project new papers of a card go in. */
 const projects = new Map<string, string>();
 /** What the buttons on screen are about. */
 let shown: Suggestion[] = [];
@@ -28,7 +34,9 @@ let shown: Suggestion[] = [];
 let done = "";
 /** The page that is said on. */
 let doneOn = "";
-let undo: Suggestion | null = null;
+let undo: Suggestion[] = [];
+/** Dismissed papers that are in the list just opened. */
+let back: Suggestion[] = [];
 let redraw = () => {};
 
 const same = (a: { title: string }, b: { title: string }) => normTitle(a.title) === normTitle(b.title);
@@ -61,51 +69,76 @@ export function newSuggestions(): number {
   return list.filter((p) => !known.has(normTitle(p.title))).length;
 }
 
+const papersText = (n: number) => `${n} paper${n === 1 ? "" : "s"}`;
+
+/** Say what was done, on the page where it was. */
+function say(page: string, text: string, before: Suggestion[] = [], again: Suggestion[] = []): void {
+  doneOn = page;
+  done = text;
+  undo = before;
+  back = again;
+}
+
 /** Take in lists of suggestions that were dropped or chosen. */
 export async function receiveLists(files: File[]): Promise<void> {
   const said: string[] = [];
-  const asked = new Set<string>();
+  const cards = new Set<string>();
+  const again: Suggestion[] = [];
   for (const f of files) {
     try {
-      const { topics, added, known } = await store.receive(f.name, await readFile(f));
-      topics.forEach((t) => asked.add(t));
-      const before = known ? `${known} suggested before ${known === 1 ? "was" : "were"} left as ${known === 1 ? "it is" : "they are"}` : "";
-      said.push(added ? `${added} paper${added === 1 ? "" : "s"} added to your suggestions${before && `; ${before}`}.` : `Nothing new: ${before}.`);
+      const list = await store.read(f.name, await readFile(f));
+      const known = inLibrary(list);
+      const fresh = list.filter((p) => !store.find(p));
+      const gone = list.filter((p) => {
+        const state = store.find(p)?.state;
+        return state === "dismissed" || (state === "added" && !known.has(normTitle(p.title)));
+      });
+      // Opening a list again that has nothing new can only mean that its papers are wanted back.
+      const put = fresh.length ? fresh : gone;
+      await store.put(put);
+      put.forEach((p) => cards.add(cardOf(p)));
+      if (fresh.length) {
+        again.push(...gone);
+        said.push(`${papersText(fresh.length)} added to your suggestions.${gone.length ? ` ${papersText(gone.length)} you dismissed before ${gone.length === 1 ? "was" : "were"} left out.` : ""}`);
+      } else if (gone.length) said.push(`${papersText(gone.length)} you had dismissed ${gone.length === 1 ? "is" : "are"} back.`);
+      else {
+        list.forEach((p) => store.open().includes(store.find(p)!) && cards.add(cardOf(store.find(p)!)));
+        said.push(`Nothing new in ${f.name}: its papers are in your suggestions or your library already.`);
+      }
     } catch (err) {
       said.push((err as Error).message);
     }
   }
   showPanel(null);
-  doneOn = asked.size === 1 ? ASKED + [...asked][0] : "";
-  done = said.join(" ");
-  undo = null;
+  say(cards.size === 1 ? ASKED + [...cards][0] : "", said.join(" "), [], again);
   app.showTopic(doneOn);
   redraw();
-  document.getElementById("suggestions")?.scrollIntoView();
 }
 
-/** Show a suggestion on the page of its question. */
+/** Show a suggestion on the page of its card. */
 export function showSuggestion(p: Suggestion): void {
-  app.showTopic(ASKED + p.topic);
+  app.showTopic(ASKED + cardOf(p));
   $("topic").querySelector(`li[data-n="${shown.findIndex((x) => same(x, p))}"]`)?.scrollIntoView({ block: "center" });
 }
 
 async function act(b: HTMLElement): Promise<void> {
   const what = b.dataset.sug!;
   if (what === "undo") {
-    const p = undo;
-    undo = null;
-    done = "";
-    if (p) await store.setState(p, p.state);
-    return;
+    const list = undo;
+    say("", "");
+    return store.put(list);
   }
   if (what === "sync") return store.sync();
-  if (what === "go") return $("suggestions").scrollIntoView();
+  if (what === "back") {
+    const list = back;
+    say(app.openTopic ?? "", `${papersText(list.length)} brought back.`);
+    return store.put(list);
+  }
   if (what === "open") return app.showTopic(ASKED + b.dataset.of!);
   if (what === "clear") {
-    const left = store.open().filter((p) => p.topic === b.dataset.of);
-    if (!confirm(`Dismiss the ${left.length} papers left here? They won't be suggested again.`)) return;
-    for (const p of left) await store.setState(p, "dismissed");
+    const left = store.open().filter((p) => cardOf(p) === b.dataset.of);
+    say("", `Dismissed ${papersText(left.length)}.`, left);
+    await store.put(left.map((p) => ({ ...p, state: "dismissed" as const })));
     return app.showTopic("");
   }
   const n = Number(b.closest<HTMLElement>("li[data-n]")!.dataset.n);
@@ -122,22 +155,18 @@ async function act(b: HTMLElement): Promise<void> {
     await add(p);
     return focus();
   }
-  undo = p;
-  doneOn = app.openTopic ?? "";
-  done = what === "later" ? `Kept “${p.title}” for later.` : what === "new" ? "" : `Dismissed “${p.title}”.`;
-  if (!done) undo = null;
+  if (what === "new") say("", "");
+  else say(app.openTopic ?? "", what === "later" ? `Kept “${p.title}” for later.` : `Dismissed “${p.title}”.`, [p]);
   await store.setState(p, what as store.State);
   focus();
 }
 
 async function add(p: Suggestion): Promise<void> {
-  const project = projects.get(p.topic) ?? "";
+  const project = projects.get(cardOf(p)) ?? "";
   const candidate = { title: p.title, authors: p.authors, venue: p.venue, year: p.year, link: p.link, pdfLink: p.pdfLink, source: "dblp" as const };
   const finish = async (a: Article) => {
     if (project) await commit({ kind: "assign", citekey: a.citekey, title: a.title, project, on: true });
-    undo = null;
-    doneOn = ASKED + p.topic;
-    done = `Added ${a.citekey}${project ? ` to ${project}` : ""}. It is in Read next.`;
+    say(ASKED + cardOf(p), `Added ${a.citekey}${project ? ` to ${project}` : ""}. It is in Read next.`);
     await store.setState(p, "added");
     app.refresh();
   };
@@ -166,6 +195,7 @@ function paperHtml(p: Suggestion, known: Article | undefined): string {
   return `<li data-n="${n}">
     <span class="title">${esc(p.title)}</span>
     ${paperMeta(known ?? p, known?.citekey)}
+    ${p.daily && p.topic ? `<div class="chips"><span class="chip">${esc(p.topic)}</span></div>` : ""}
     ${p.why ? `<p>${esc(p.why)}</p>` : ""}
     ${p.abstract && reading ? `<p class="muted">${esc(p.abstract)}</p>` : ""}
     <div class="row wrap">
@@ -181,13 +211,14 @@ function paperHtml(p: Suggestion, known: Article | undefined): string {
 /** 0: to decide on, 1: kept for later, 2: in the library already. */
 const rankIn = (known: Map<string, Article>) => (p: Suggestion) => (known.has(normTitle(p.title)) ? 2 : p.state === "later" ? 1 : 0);
 
-const doneHtml = () => (done && doneOn === (app.openTopic ?? "") ? `<p role="status">${esc(done)} ${undo ? button("undo", "Undo") : ""}</p>` : "");
+const doneHtml = () => (done && doneOn === (app.openTopic ?? "") ? `<p role="status">${esc(done)} ${undo.length ? button("undo", "Undo") : ""}${back.length ? button("back", back.length === 1 ? "Bring it back" : "Bring them back") : ""}</p>` : "");
 const problemHtml = () =>
   store.problem ? `<p class="warn">Suggestions are only saved on this device for now: ${esc(store.problem)} ${button("sync", "Try again")}</p>` : "";
 
-/** The page of a question. */
+/** The page of a question or a day. */
 export function questionHtml(question: string): string {
-  const list = store.open().filter((p) => p.topic === question);
+  const list = store.open().filter((p) => cardOf(p) === question);
+  const day = dayOf(question);
   const known = inLibrary(list);
   const rank = rankIn(known);
   shown = [];
@@ -195,7 +226,7 @@ export function questionHtml(question: string): string {
   const into = projects.get(question) ?? "";
   return `<button type="button" class="small ghost" data-topic="">‹ Scratch</button>
     <section id="question">
-    <div class="topic-head"><h2>${esc(question)}</h2>${list.length > 1 ? button("clear", "Dismiss the rest", false, `data-of="${esc(question)}"`) : ""}</div>
+    <div class="topic-head"><h2>${day ? `Daily suggestions, ${esc(dayText(day))}` : esc(question)}</h2>${list.length > 1 ? button("clear", "Dismiss the rest", false, `data-of="${esc(question)}"`) : ""}</div>
     <p class="muted">${list.length ? "Papers found for you. They aren't in your library until you add them." : "Nothing is left to decide here, so its card is gone from Scratch."}</p>
     ${doneHtml()}${problemHtml()}
     ${
@@ -209,34 +240,37 @@ export function questionHtml(question: string): string {
     </section>`;
 }
 
-/** Goes down to the section, which can be far below the PDFs. */
-export function suggestionsLink(): string {
-  const n = newSuggestions();
-  return n ? button("go", `${n} new suggestion${n === 1 ? "" : "s"} ↓`) : "";
-}
-
 /** A folder with sheets of paper in it. */
 const FOLDER = `<svg class="folder" aria-hidden="true" viewBox="0 0 64 52"><path class="back" d="M4 8a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v30H4z"/><path class="sheet" d="M11 7h42v20H11z"/><path class="lines" d="M16 11.5h22M16 15.5h32"/><path d="M4 23a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v21a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/></svg>`;
+
+/** A page of a calendar, for a daily list. */
+function calendarPage(day: string): string {
+  const month = new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" });
+  return `<svg class="day" aria-hidden="true" viewBox="0 0 64 60"><rect class="leaf" x="7" y="6" width="50" height="50" rx="5"/><path class="band" d="M7 21V11a5 5 0 0 1 5-5h40a5 5 0 0 1 5 5v10z"/><path class="rings" d="M19 2v7M45 2v7"/><text class="month" x="32" y="17.5">${esc(month)}</text><text class="number" x="32" y="46">${Number(day.slice(8))}</text></svg>`;
+}
 
 /** The section of the Scratch page: a card per question, and one to add a list. */
 export function suggestionsHtml(): string {
   const list = store.open();
   const rank = rankIn(inLibrary(list));
   const asked = new Map<string, Suggestion[]>();
-  for (const p of list) asked.set(p.topic, [...(asked.get(p.topic) ?? []), p]);
-  // The last list first.
+  for (const p of list) asked.set(cardOf(p), [...(asked.get(cardOf(p)) ?? []), p]);
+  // The daily lists, then the questions; the last one first.
   const last = (l: Suggestion[]) => l.reduce((d, p) => (p.date > d ? p.date : d), "");
+  const order = (card: string, l: Suggestion[]) => (dayOf(card) ? `1 ${card}` : `0 ${last(l)}`);
   const cards = [...asked]
-    .sort((a, b) => last(b[1]).localeCompare(last(a[1])))
+    .sort((a, b) => order(...b).localeCompare(order(...a)))
     .map(([question, l]) => {
       const count = [0, 1, 2].map((r) => l.filter((p) => rank(p) === r).length);
       const says = [count[0] && `${count[0]} new`, count[1] && `${count[1]} for later`, count[2] && `${count[2]} in your library`].filter(Boolean).join(", ");
-      return `<li class="tile"><button type="button" class="tile-open" data-sug="open" data-of="${esc(question)}" title="${esc(question)}">
-        <span class="tile-picture">${FOLDER}</span><span class="title">${esc(question)}</span><span class="meta">${says}</span></button></li>`;
+      const day = dayOf(question);
+      const title = day ? dayText(day) : question;
+      return `<li class="tile"><button type="button" class="tile-open" data-sug="open" data-of="${esc(question)}" title="${esc(title)}">
+        <span class="tile-picture">${day ? calendarPage(day) : FOLDER}</span><span class="title">${esc(title)}</span><span class="meta">${day ? "Daily: " : ""}${says}</span></button></li>`;
     });
   return `<section id="suggestions" aria-label="Suggestions">
     <h3>Suggestions</h3>
-    <p class="muted">Papers found for you, by question. They aren't in your library until you add them.</p>
+    <p class="muted">Papers found for you, by question or by day. They aren't in your library until you add them.</p>
     ${doneHtml()}${problemHtml()}
     <ul class="tiles">${cards.join("")}
       <li class="tile"><label class="tile-open add-list"><span class="tile-picture"><span class="plus-card" aria-hidden="true">+</span></span><span class="title">Add a list</span>
