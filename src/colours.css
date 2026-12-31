@@ -1,58 +1,60 @@
 /* Colour chart: light mode first, dark mode below. Every text colour has at least 4.5:1 contrast on its background. */
 :root {
   color-scheme: light dark;
-  --page: #F6F9FB;
-  --surface: #FFFFFF;
-  --line: #DBE3EA;
-  --control: #7B8E9D;
-  --text: #0E2433;
-  --muted: #5C7080;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%235C7080' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); /* the arrow of dropdowns, in the colour of muted text */
-  --brand: #0194E2;
-  --accent: #0072B5;
+  --page: #F0F3F7;
+  --surface: #FAFBFD;
+  --line: #D8DEE8;
+  --control: #7A869C;
+  --text: #2E3440;
+  --muted: #5E6A82;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%235E6A82' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); /* the arrow of dropdowns, in the colour of muted text */
+  --brand: #5E81AC;
+  --accent: #456590;
   --on-accent: #FFFFFF;
-  --accent-soft: #E4F3FC;
-  --card-to-read: #EBF6FE; --edge-to-read: #0194E2; /* To Read */
-  --card-read: #EEF2F6; --edge-read: #2B557A; /* Read */
-  --card-diagonal: #F3FAFE; --edge-diagonal: #8FD0F2; /* In Diagonal */
-  --card-off-topic: #F4F6F8; --edge-off-topic: #A9B6C0; /* Not in the Topic */
-  --card-rejected: #FEF4F3; --edge-rejected: #E5938B; /* No from the Title */
-  --card-reserve: #F4F4FE; --edge-reserve: #9A9DE6; /* To Keep in Reserve */
-  --card-muted: #4A5D6C; --card-link: #00629C;
+  --accent-soft: #DBE3ED;
+  --card-to-read: #ECF0F6; --edge-to-read: #5E81AC; /* To Read */
+  --card-read: #EFF0F3; --edge-read: #434C5E; /* Read */
+  --card-diagonal: #EFF5F8; --edge-diagonal: #84BACA; /* In Diagonal */
+  --card-off-topic: #F1F3F7; --edge-off-topic: #9AA5B8; /* Not in the Topic */
+  --card-rejected: #F5EDF0; --edge-rejected: #BF616A; /* No from the Title */
+  --card-reserve: #F2F0F4; --edge-reserve: #A2819E; /* To Keep in Reserve */
+  --card-muted: #4C566A; --card-link: #4A6D9C;
   --pdf-official: #1F7A3A;
   --pdf-arxiv: #B3261E;
   --danger: #B3261E;
   --pdf-submission: #6B4BA8;
-  --pdf-tocheck: #0072B5;
-  --pdf-unknown: #5C7080;
-  --cal-abstract: #DDD3F5; --cal-paper: #F9C9C4; --cal-conference: #C5E6FA; --cal-text: #0E2433; /* Calendar */
+  --pdf-tocheck: #4B6E9E;
+  --pdf-unknown: #5E6A82;
+  --viewer: #4C566A; /* around the pages of a PDF */
+  --cal-abstract: #DCCFE0; --cal-paper: #EDC8CB; --cal-conference: #C3DEE8; --cal-text: #2E3440; /* Calendar */
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0E1A24;
-    --surface: #14232F;
-    --line: #263847;
-    --control: #647D8F;
-    --text: #E6EDF3;
-    --muted: #8EA2B2;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238EA2B2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); /* the arrow of dropdowns, in the colour of muted text */
-    --brand: #43C9ED;
-    --accent: #43C9ED;
-    --on-accent: #07202C;
-    --accent-soft: #16384E;
-    --card-to-read: #143044; --edge-to-read: #43C9ED; /* To Read */
-    --card-read: #1B2D3B; --edge-read: #B5CFE0; /* Read */
-    --card-diagonal: #15293A; --edge-diagonal: #2F7FAB; /* In Diagonal */
-    --card-off-topic: #17252F; --edge-off-topic: #566874; /* Not in the Topic */
-    --card-rejected: #27252D; --edge-rejected: #B5605D; /* No from the Title */
-    --card-reserve: #1E2740; --edge-reserve: #8589DA; /* To Keep in Reserve */
-    --card-muted: #A9BAC7; --card-link: #6AD5F2;
-    --pdf-official: #6FD18D;
-    --pdf-arxiv: #F2867F;
-    --danger: #F2867F;
-    --pdf-submission: #C6B4F5;
-    --pdf-tocheck: #43C9ED;
-    --pdf-unknown: #8EA2B2;
-    --cal-abstract: #4B3C78; --cal-paper: #7A2F2B; --cal-conference: #1D5375; --cal-text: #F2F6F9; /* Calendar */
+    --page: #2E3440;
+    --surface: #353C4A;
+    --line: #4C566A;
+    --control: #8A96AD;
+    --text: #ECEFF4;
+    --muted: #B4BDCD;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23B4BDCD' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); /* the arrow of dropdowns, in the colour of muted text */
+    --brand: #88C0D0;
+    --accent: #88C0D0;
+    --on-accent: #1F2937;
+    --accent-soft: #3A4858;
+    --card-to-read: #384C5A; --edge-to-read: #88C0D0; /* To Read */
+    --card-read: #3E4657; --edge-read: #D8DEE9; /* Read */
+    --card-diagonal: #36424F; --edge-diagonal: #5E81AC; /* In Diagonal */
+    --card-off-topic: #343A46; --edge-off-topic: #69748A; /* Not in the Topic */
+    --card-rejected: #443A44; --edge-rejected: #BF616A; /* No from the Title */
+    --card-reserve: #423F4E; --edge-reserve: #B48EAD; /* To Keep in Reserve */
+    --card-muted: #C6CEDB; --card-link: #9FD0DE;
+    --pdf-official: #A7C191;
+    --pdf-arxiv: #DEADB2;
+    --danger: #DEADB2;
+    --pdf-submission: #CCB2C7;
+    --pdf-tocheck: #8AC1D1;
+    --pdf-unknown: #B4BDCD;
+    --viewer: #242933; /* around the pages of a PDF */
+    --cal-abstract: #5E4C66; --cal-paper: #74434C; --cal-conference: #3F5F78; --cal-text: #ECEFF4; /* Calendar */
   }
 }
