@@ -23,6 +23,8 @@ let scale = 1; // CSS pixels per PDF point
 let redrawTimer: number | undefined;
 /** iOS shows nothing for a canvas bigger than this. */
 const MAX_CANVAS_PIXELS = 16_000_000;
+/** Goes up when another PDF is opened or the viewer is closed: one still loading is then dropped. */
+let opening = 0;
 let observer: IntersectionObserver | null = null;
 
 /** Called after each page is drawn, so highlights can be painted on it. */
@@ -38,7 +40,7 @@ export function currentDoc(): pdfjs.PDFDocumentProxy | null {
   return doc;
 }
 
-async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: string }> {
+export async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: string }> {
   const item = await drive.getItem(path);
   const key = `pdf:${item.id}`;
   const cached = await get<{ eTag: string; bytes: Uint8Array }>(key);
@@ -75,17 +77,22 @@ export async function previewPdf(path: string, title: string, onClose: () => voi
   await openViewer(path, title);
 }
 
-/** Open a PDF stored in OneDrive. */
-export async function openViewer(path: string, title: string): Promise<void> {
+/** Open a PDF stored in OneDrive, in place of the one being shown. False if it was closed or replaced before it was ready. */
+export async function openViewer(path: string, title: string): Promise<boolean> {
   showViewer(title);
+  const mine = ++opening;
+  unload();
   const pages = $("viewer-pages");
   pages.innerHTML = `<p class="muted center">Loading the PDF…</p>`;
   try {
     const { bytes, webUrl } = await loadBytes(path);
+    if (mine !== opening) return false;
     await showPdf(bytes, webUrl);
   } catch (err) {
+    if (mine !== opening) return false;
     pages.innerHTML = `<p class="muted center">Could not open the PDF: ${(err as Error).message}</p>`;
   }
+  return mine === opening;
 }
 
 /** Display PDF bytes (also used directly by tests). */
@@ -100,12 +107,17 @@ export async function showPdf(bytes: Uint8Array, webUrl = ""): Promise<void> {
   await layout();
 }
 
-export function closeViewer(): void {
+function unload(): void {
   observer?.disconnect();
   window.clearTimeout(redrawTimer);
   void task?.destroy();
   task = null;
   doc = null;
+}
+
+export function closeViewer(): void {
+  opening++;
+  unload();
   $("viewer-pages").innerHTML = "";
   $("viewer").hidden = true;
   hooks.closed();
@@ -188,7 +200,7 @@ async function drawPage(div: HTMLElement, n: number) {
     transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
   }).promise;
   // Zoomed again meanwhile: a newer drawing is on its way.
-  if (scale !== drawnAt) return;
+  if (scale !== drawnAt || !div.isConnected) return;
   div.querySelector("canvas")?.remove();
   div.prepend(canvas);
 

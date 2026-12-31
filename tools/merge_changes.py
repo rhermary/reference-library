@@ -40,8 +40,11 @@ def ensure_schema(db: sqlite3.Connection) -> None:
     )
     db.execute(
         "CREATE TABLE IF NOT EXISTS highlights(id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, "
-        "rects TEXT, text TEXT, color TEXT, comment TEXT, created TEXT)"
+        "rects TEXT, text TEXT, color TEXT, comment TEXT, created TEXT, pdf TEXT)"
     )
+    if "pdf" not in {r[1] for r in db.execute("PRAGMA table_info(highlights)")}:
+        db.execute("ALTER TABLE highlights ADD COLUMN pdf TEXT")
+    db.execute("CREATE TABLE IF NOT EXISTS highlights_deleted(id TEXT PRIMARY KEY)")
     db.execute(
         "CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, title TEXT, venue TEXT, year INTEGER, number TEXT, "
         "due TEXT, status TEXT, link TEXT, base TEXT, pdf INTEGER, added TEXT)"
@@ -117,17 +120,19 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
     elif kind == "highlight":
         h = c["highlight"]
         db.execute(
-            "INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created, pdf) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (h["id"], h["citekey"], h["title"], h["page"], json.dumps(h["rects"], separators=(",", ":")),
-             h["text"], h["color"], h["comment"], h["created"]),
+             h["text"], h["color"], h["comment"], h["created"], h.get("pdf")),
         )
+        db.execute("DELETE FROM highlights_deleted WHERE id = ?", (h["id"],))
     elif kind == "highlight-edit":
         for col in ("color", "comment"):
             if c.get(col) is not None:
                 db.execute(f"UPDATE highlights SET {col} = ? WHERE id = ?", (c[col], c["id"]))
     elif kind == "highlight-delete":
         db.execute("DELETE FROM highlights WHERE id = ?", (c["id"],))
+        db.execute("INSERT OR IGNORE INTO highlights_deleted (id) VALUES (?)", (c["id"],))
     elif kind == "venue":
         set_venue(db, c)
     elif kind == "venue-dates":

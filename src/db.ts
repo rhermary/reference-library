@@ -86,6 +86,8 @@ export interface Highlight {
   color: string;
   comment: string;
   created: string;
+  /** The PDF it was made on: the fingerprint pdf.js gives it. Not known for older highlights. */
+  pdf?: string | null;
 }
 
 export interface NewArticle {
@@ -228,7 +230,8 @@ export class Library {
         id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS highlights(
         id TEXT PRIMARY KEY, citekey TEXT, title TEXT, page INTEGER, rects TEXT,
-        text TEXT, color TEXT, comment TEXT, created TEXT);
+        text TEXT, color TEXT, comment TEXT, created TEXT, pdf TEXT);
+      CREATE TABLE IF NOT EXISTS highlights_deleted(id TEXT PRIMARY KEY);
       CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title);
       CREATE TABLE IF NOT EXISTS article_projects(
         citekey TEXT, title TEXT, project_id INTEGER REFERENCES projects(id),
@@ -252,6 +255,7 @@ export class Library {
       this.renames.set(JSON.stringify([r.old, r.title]), r.new);
     }
     // Columns added after the table was first created.
+    if (!this.rows<{ name: string }>("PRAGMA table_info(highlights)").some((c) => c.name === "pdf")) this.db.run("ALTER TABLE highlights ADD COLUMN pdf TEXT");
     const cols = new Set(this.rows<{ name: string }>("PRAGMA table_info(pdf_files)").map((c) => c.name));
     for (const col of ["source", "source_detail"]) {
       if (!cols.has(col)) this.db.run(`ALTER TABLE pdf_files ADD COLUMN ${col} TEXT`);
@@ -469,6 +473,18 @@ export class Library {
     ).map((r) => ({ ...(r as unknown as Highlight), rects: JSON.parse(String(r.rects ?? "[]")) }));
   }
 
+  /** The highlights to list for a paper: a copy on the main PDF (see carry.ts) stands for its original on another version. */
+  paperHighlights(citekey: string, title: string): Highlight[] {
+    const all = this.highlights(citekey, title);
+    const ids = new Set(all.map((h) => h.id));
+    return all.filter((h) => !ids.has(`copy-${h.id}`) && !this.highlightDeleted(`copy-${h.id}`));
+  }
+
+  /** Whether a highlight was deleted, so that it isn't copied from another version of the PDF again. */
+  highlightDeleted(id: string): boolean {
+    return this.value("SELECT 1 FROM highlights_deleted WHERE id = ?", [id]) !== undefined;
+  }
+
   /** Papers to review, the first deadline first. */
   reviews(): Review[] {
     return this.rows<Record<string, SqlValue>>("SELECT * FROM reviews ORDER BY due = '', due, venue, number, added").map((r) => ({
@@ -655,10 +671,11 @@ export class Library {
       case "highlight": {
         const h = change.highlight;
         this.db.run(
-          `INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [h.id, h.citekey, h.title, h.page, JSON.stringify(h.rects), h.text, h.color, h.comment, h.created],
+          `INSERT OR REPLACE INTO highlights (id, citekey, title, page, rects, text, color, comment, created, pdf)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [h.id, h.citekey, h.title, h.page, JSON.stringify(h.rects), h.text, h.color, h.comment, h.created, h.pdf ?? null],
         );
+        this.db.run("DELETE FROM highlights_deleted WHERE id = ?", [h.id]);
         break;
       }
       case "highlight-edit":
@@ -667,6 +684,7 @@ export class Library {
         break;
       case "highlight-delete":
         this.db.run("DELETE FROM highlights WHERE id = ?", [change.id]);
+        this.db.run("INSERT OR IGNORE INTO highlights_deleted (id) VALUES (?)", [change.id]);
         break;
       case "pdfsource":
         this.db.run("UPDATE pdf_files SET source = ?, source_detail = ? WHERE citekey = ? AND title = ?", [
