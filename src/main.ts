@@ -2,13 +2,14 @@ import "./style.css";
 import { $, app, commit, esc, lib, online, readFile, showPanel } from "./app";
 import { initAuth, signIn, signOut } from "./auth";
 import { Library, SEP, splitList, type Article } from "./db";
-import { toBibtex } from "./lookup";
+import { findVenue, toBibtex } from "./lookup";
 import { useFolderCache } from "./cache";
 import { useFolder } from "./drive";
 import { currentFolder, foldersSupported, hasAccess, pickFolder, setCurrentFolder } from "./folder";
 import { getAppFolder, getMe, openInOneDrive } from "./onedrive";
-import { attachPdf } from "./pdf";
-import { shortVenue } from "./venues";
+import { attachPdf, refilePdf } from "./pdf";
+import { acronym, hasAcronym, shortVenue } from "./venues";
+import { openVenues } from "./views/venues";
 import { SOURCE_LABELS, type SourceKind } from "./pdfsource";
 import { closeDrawer, initNav, loadMaps } from "./views/nav";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
@@ -74,6 +75,7 @@ $("tools-btn").onclick = () => {
 $("add-btn").onclick = () => openAdd();
 $("organise-btn").onclick = () => void openOrganise();
 $("import-btn").onclick = () => openImport();
+$("venues-btn").onclick = () => openVenues();
 
 $("settings-save").onclick = () => {
   saveSettings({
@@ -202,6 +204,12 @@ function openEditor(li: HTMLElement, a: Article) {
   }
   const mine = new Set((a.projects ?? "").split(SEP).filter(Boolean));
   box.innerHTML = `
+    <div class="row">
+      <label class="grow">Venue<input data-f="venue" list="venue-list" value="${esc(a.venue)}" placeholder="CVPR, BMVC, arXiv…" /></label>
+      <label>Year<input data-f="year" type="number" value="${a.year ?? ""}" /></label>
+    </div>
+    <div class="row"><button class="small ghost" data-act="find-venue">Find the venue</button></div>
+    <p class="muted" data-f="venue-msg" hidden></p>
     <label>Tags (comma-separated)<input data-f="tags" list="tag-list" value="${esc(splitList(a.tags).join(", "))}" /></label>
     <div class="checks">${lib()
       .projects()
@@ -221,8 +229,50 @@ function openEditor(li: HTMLElement, a: Article) {
   expand(li, true);
 }
 
+/** Look the venue up online and fill it in; nothing is saved until Save. */
+async function fillVenue(li: HTMLElement, a: Article) {
+  const field = (name: string) => li.querySelector<HTMLInputElement>(`[data-f=${name}]`)!;
+  const msg = field("venue-msg");
+  msg.hidden = false;
+  msg.textContent = "Looking for where it was published…";
+  try {
+    const found = await findVenue(a.title);
+    if (found) {
+      field("venue").value = found.venue;
+      if (found.year) field("year").value = String(found.year);
+    }
+    msg.textContent = found ? `Found ${found.venue} ${found.year || ""}. Press Save to keep it.` : "Not found. Type the venue yourself.";
+  } catch (err) {
+    msg.textContent = `Search failed: ${(err as Error).message}. Type the venue yourself.`;
+  }
+}
+
+/** Save a corrected venue or year, and move the PDF to the matching folder. False if the user cancelled. */
+async function saveDetails(li: HTMLElement, a: Article): Promise<boolean> {
+  let venue = li.querySelector<HTMLInputElement>("[data-f=venue]")!.value.trim();
+  const year = Number(li.querySelector<HTMLInputElement>("[data-f=year]")!.value);
+  if (venue === (a.venue ?? "") && year === (a.year ?? 0)) return true;
+  if (venue && venue !== (a.venue ?? "") && !hasAcronym(venue)) {
+    const short = prompt(`I don't know the acronym of "${venue}". It names the PDF folder, so check it:`, acronym(venue));
+    if (!short?.trim()) return false;
+    venue = short.trim();
+  }
+  await commit({ kind: "details", citekey: a.citekey, title: a.title, venue, year });
+  const fresh = lib().get(a.citekey, a.title);
+  if (!fresh?.pdf_path || !online()) return true;
+  setStatus(`Moving the PDF of ${a.citekey}…`);
+  try {
+    const path = await refilePdf(fresh);
+    setStatus(path ? `Moved the PDF to ${path}.` : "");
+  } catch (err) {
+    setStatus(`The venue is saved, but the PDF wasn't moved: ${(err as Error).message}. Tools > Organise PDFs can move it later.`);
+  }
+  return true;
+}
+
 async function saveEditor(li: HTMLElement, a: Article) {
   const box = li.querySelector<HTMLElement>(".editor")!;
+  if (!(await saveDetails(li, a))) return;
   const tags = splitList(box.querySelector<HTMLInputElement>("[data-f=tags]")!.value);
   if (tags.join(", ") !== splitList(a.tags).join(", ")) await commit({ kind: "tags", citekey: a.citekey, title: a.title, tags });
   const mine = new Set((a.projects ?? "").split(SEP).filter(Boolean));
@@ -256,6 +306,7 @@ $("results").addEventListener("click", async (e) => {
   if (act === "open") void import("./reader").then((r) => r.openPaper(a));
   if (act === "expand") expand(li, !li.classList.contains("open"));
   if (act === "edit") openEditor(li, a);
+  if (act === "find-venue") await fillVenue(li, a);
   if (act === "save-edit") await saveEditor(li, a);
   if (act === "bib") {
     await navigator.clipboard.writeText(

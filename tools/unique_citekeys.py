@@ -57,7 +57,7 @@ def used_in_changes(changes: list[dict]) -> set[tuple[str, str]]:
     """Papers with a status, tag, project, highlight… in the app's changes file."""
     out = set()
     for c in changes:
-        if c["kind"] in ("pdf", "pdfs", "pdfsource"):
+        if c["kind"] in ("pdf", "pdfs", "pdfsource", "venue"):
             continue
         p = c.get("article") or c.get("highlight") or c
         if "citekey" in p:

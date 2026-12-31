@@ -112,6 +112,14 @@ function onPage(page: PageOne, title: string): boolean {
   return t === normTitle(page.title) || (t.length >= MIN_TITLE && page.head.includes(t) && !partOfLongerTitle(page, t));
 }
 
+/** Which of these papers the PDF is, by the title on page 1; undefined when it doesn't say. */
+export async function whichPaper(bytes: Uint8Array, papers: Article[]): Promise<Article | undefined> {
+  const page = await readPageOne(bytes);
+  const titles = (a: Article) => normTitle(a.title);
+  const shown = papers.filter((a) => titles(a) && (titles(a) === normTitle(page.title) || page.head.includes(titles(a))));
+  return shown.sort((a, b) => titles(b).length - titles(a).length)[0];
+}
+
 /** "Attention is all you need" inside "Attention is all you need in speech separation" is another paper. */
 function partOfLongerTitle(page: PageOne, title: string): boolean {
   const own = normTitle(page.title);

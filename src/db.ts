@@ -6,11 +6,13 @@
 //   pdf_files        where each paper's PDF is in OneDrive
 //   projects         research projects / topics
 //   article_projects which papers belong to which projects (many-to-many)
+//   venues           short and long names of venues
+//   venue_aliases    former names of a venue, so that papers recorded under them follow
 //   citekey_renames  citekeys changed by tools/unique_citekeys.py
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
-import { shortVenue } from "./venues";
+import { LONG_NAMES, setKnownVenues, shortVenue } from "./venues";
 
 let SQL: SqlJsStatic | null = null;
 
@@ -86,12 +88,15 @@ export type Change =
   | { kind: "status"; citekey: string; title: string; read: number }
   | { kind: "tags"; citekey: string; title: string; tags: string[] }
   | { kind: "add"; article: NewArticle; date: string }
+  | { kind: "details"; citekey: string; title: string; venue: string; year: number }
   | { kind: "pdf"; citekey: string; title: string; path: string; date: string; source?: string; detail?: string }
   | { kind: "highlight"; highlight: Highlight }
   | { kind: "highlight-edit"; id: string; color?: string; comment?: string }
   | { kind: "highlight-delete"; id: string }
   | { kind: "pdfsource"; citekey: string; title: string; source: string; detail: string }
   | { kind: "pdfs"; items: { citekey: string; title: string; path: string; source?: string; detail?: string }[]; date: string }
+  /** Add a venue, or give it another short or long name. Renaming to the name of another venue merges them. */
+  | { kind: "venue"; short: string; name: string; was?: string }
   | { kind: "project"; name: string }
   | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
 
@@ -148,6 +153,7 @@ export class Library {
     }
     const lib = new Library(db);
     lib.ensureSchema();
+    lib.syncVenues();
     // short_venue(venue) is used to group and filter by venue acronym.
     db.create_function("short_venue", (v: string | null) => shortVenue(v));
     // note_has(citekey, word): whether the paper's note contains the word (notes live in OneDrive, not in the DB).
@@ -189,7 +195,13 @@ export class Library {
         PRIMARY KEY(citekey, title, project_id));
       CREATE TABLE IF NOT EXISTS citekey_renames(
         old TEXT, title TEXT, new TEXT, PRIMARY KEY(old, title));
+      CREATE TABLE IF NOT EXISTS venues(short TEXT PRIMARY KEY, name TEXT);
+      CREATE TABLE IF NOT EXISTS venue_aliases(alias TEXT PRIMARY KEY, short TEXT);
     `);
+    for (const [short, name] of Object.entries(LONG_NAMES)) {
+      // Not one that was renamed to something else.
+      this.db.run("INSERT OR IGNORE INTO venues SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM venue_aliases WHERE alias = ?)", [short, name, short.toLowerCase()]);
+    }
     for (const r of this.rows<{ old: string; title: string; new: string }>("SELECT old, title, new FROM citekey_renames")) {
       this.renames.set(JSON.stringify([r.old, r.title]), r.new);
     }
@@ -198,6 +210,48 @@ export class Library {
     for (const col of ["source", "source_detail"]) {
       if (!cols.has(col)) this.db.run(`ALTER TABLE pdf_files ADD COLUMN ${col} TEXT`);
     }
+  }
+
+  /** Tell shortVenue() about the names in this library. */
+  private syncVenues(): void {
+    const names = new Map<string, string>();
+    const venues = this.rows<{ short: string; name: string | null }>("SELECT short, name FROM venues");
+    for (const v of venues) if (v.name) names.set(v.name.toLowerCase(), v.short);
+    for (const a of this.rows<{ alias: string; short: string }>("SELECT alias, short FROM venue_aliases")) names.set(a.alias, a.short);
+    for (const v of venues) names.set(v.short.toLowerCase(), v.short);
+    setKnownVenues(names);
+  }
+
+  /** Every venue: the ones papers have, and the ones in the table. Most papers first. */
+  venueList(): { short: string; name: string; count: number }[] {
+    const list = new Map(this.rows<{ short: string; name: string | null }>("SELECT short, name FROM venues").map((v) => [v.short, { short: v.short, name: v.name ?? "", count: 0 }]));
+    for (const { value, count } of this.venues()) {
+      const v = list.get(value);
+      if (v) v.count = count;
+      else list.set(value, { short: value, name: "", count });
+    }
+    return [...list.values()].sort((a, b) => b.count - a.count || a.short.localeCompare(b.short));
+  }
+
+  /** How many papers have a PDF recorded under this venue. */
+  venuePdfs(short: string): number {
+    return Number(
+      this.value(
+        "SELECT COUNT(*) FROM articles a JOIN pdf_files pf ON pf.citekey = a.citekey AND pf.title = a.title WHERE short_venue(a.venue) = ?",
+        [short],
+      ),
+    );
+  }
+
+  private setVenue({ short, name, was }: { short: string; name: string; was?: string }): void {
+    this.db.run("DELETE FROM venue_aliases WHERE alias = ?", [short.toLowerCase()]);
+    if (was && was !== short) {
+      this.db.run("UPDATE venue_aliases SET short = ? WHERE short = ?", [short, was]);
+      this.db.run("INSERT OR REPLACE INTO venue_aliases (alias, short) VALUES (?, ?)", [was.toLowerCase(), short]);
+      this.db.run("DELETE FROM venues WHERE short = ?", [was]);
+    }
+    this.db.run("INSERT OR REPLACE INTO venues (short, name) VALUES (?, ?)", [short, name]);
+    this.syncVenues();
   }
 
   private rows<T>(sql: string, params: SqlValue[] = []): T[] {
@@ -431,14 +485,33 @@ export class Library {
     return this.rows<Article>(`${Library.SELECT} WHERE a.link LIKE ? ESCAPE '\\' OR a.PDF_link LIKE ? ESCAPE '\\'`, [like, like]);
   }
 
-  /** Every way a PDF filename might refer to an article: citekey or the crawler's file name. */
-  pdfNameIndex(): Map<string, Article> {
-    const index = new Map<string, Article>();
+  /**
+   * Which papers a PDF's file name (without .pdf, in lower case) can belong to. A name is a citekey,
+   * an old citekey, or the crawler's file name, and those can clash: Li2025MaRSAF was the crawler's name
+   * for one paper and, but for its capitals, the citekey of another. All papers whose names clash,
+   * directly or through another paper, come together, so the caller can look inside the PDF.
+   */
+  pdfNameIndex(): Map<string, Article[]> {
     const all = this.rows<Article>(Library.SELECT);
-    // The crawler's names go last, so they win: Li2024ASO.pdf can be a crawled file of a paper whose citekey changed.
-    for (const a of all) index.set(a.citekey.toLowerCase(), a);
-    for (const a of all) if (a.filename) index.set(a.filename.toLowerCase(), a);
+    const old = new Map<string, string>();
+    for (const [key, now] of this.renames) old.set(now, (JSON.parse(key) as string[])[0]);
+    const namesOf = (a: Article) => [a.citekey, a.filename, old.get(a.citekey)].filter(Boolean).map((n) => n!.toLowerCase());
+    const direct = new Map<string, Article[]>();
+    for (const a of all) for (const n of new Set(namesOf(a))) direct.set(n, [...(direct.get(n) ?? []), a]);
+    const index = new Map(direct);
+    for (const [name, papers] of direct) {
+      if (papers.length < 2) continue;
+      const group = new Set(papers);
+      for (const a of group) for (const n of namesOf(a)) for (const b of direct.get(n)!) group.add(b);
+      for (const a of group) for (const n of namesOf(a)) index.set(n, [...group]);
+      index.set(name, [...group]);
+    }
     return index;
+  }
+
+  /** How many papers share their citekey with another one (upper/lower case ignored). */
+  sharedCitekeys(): number {
+    return Number(this.value("SELECT COALESCE(SUM(n), 0) FROM (SELECT COUNT(*) AS n FROM articles GROUP BY lower(citekey) HAVING n > 1)"));
   }
 
   /** Goes up with every change, so views know when to look papers up again. */
@@ -458,6 +531,14 @@ export class Library {
       case "tags":
         this.db.run("UPDATE articles SET tags = ? WHERE citekey = ? AND title = ?", [
           change.tags.length ? change.tags.join(", ") : null,
+          change.citekey,
+          change.title,
+        ]);
+        break;
+      case "details":
+        this.db.run("UPDATE articles SET venue = ?, year = ? WHERE citekey = ? AND title = ?", [
+          change.venue || null,
+          change.year || null,
           change.citekey,
           change.title,
         ]);
@@ -521,6 +602,9 @@ export class Library {
         for (const item of change.items) this.setPdf(item, change.date);
         this.db.run("COMMIT");
         break;
+      case "venue":
+        this.setVenue(change);
+        break;
       case "project":
         this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.name]);
         break;
@@ -545,6 +629,11 @@ export class Library {
 
   /** Record where a paper's PDF is. A known source is kept if the new record doesn't have one. */
   private setPdf(p: { citekey: string; title: string; path: string; source?: string; detail?: string }, date: string) {
+    // No path: the paper has no PDF, e.g. because the one recorded turned out to be another paper's.
+    if (!p.path) {
+      this.db.run("DELETE FROM pdf_files WHERE citekey = ? AND title = ?", [p.citekey, p.title]);
+      return;
+    }
     this.db.run(
       `INSERT INTO pdf_files (citekey, title, path, added, source, source_detail) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(citekey, title) DO UPDATE SET path = excluded.path,

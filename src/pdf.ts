@@ -26,3 +26,23 @@ export async function attachPdf(
   await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path, date: today(), ...sourceToCheck(source) });
   return path;
 }
+
+/** Move a paper's PDF, and its extra copies, to the folder of its venue and year. Returns the new path, or null if it was there already. */
+export async function refilePdf(a: Article): Promise<string | null> {
+  const target = pdfPathFor(a);
+  if (!a.pdf_path || a.pdf_path === target) return null;
+  const from = a.pdf_path.slice(0, a.pdf_path.lastIndexOf("/"));
+  const to = target.slice(0, target.lastIndexOf("/"));
+  const pdf = await drive.getItem(a.pdf_path);
+  await drive.moveItem(pdf.id, to, `${a.citekey}.pdf`);
+  await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path: target, date: today() });
+  // Extra copies are named <citekey>.<source>[.n].pdf.
+  const start = `${a.citekey}.`.toLowerCase();
+  for (const f of await drive.listFolder(from)) {
+    const name = f.name.toLowerCase();
+    if (f.path !== target && name.startsWith(start) && /^(official|arxiv|submission|unknown|tocheck)(\.\d+)?\.pdf$/.test(name.slice(start.length))) {
+      await drive.moveItem(f.id, to, f.name);
+    }
+  }
+  return target;
+}

@@ -91,7 +91,8 @@ export function openImport(): void {
     if (!file) return;
     const text = new TextDecoder().decode(await readFile(file));
     const rows = toRows(parseCsv(text));
-    const index = lib().pdfNameIndex();
+    const index = new Map<string, Article>();
+    for (const [name, papers] of lib().pdfNameIndex()) index.set(name, papers.find((a) => a.citekey.toLowerCase() === name) ?? papers[0]);
     const byTitle = new Map<string, Article>();
     for (const a of index.values()) byTitle.set(normTitle(a.title), a);
 

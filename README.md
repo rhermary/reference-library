@@ -26,6 +26,16 @@ go straight from your browser to Microsoft; the app's host only serves static fi
   that text is the list as it was when the map was last saved.
 - Mind maps are Obsidian canvases in `Maps/<project>/<name>.canvas`. Maps directly in `Maps/` belong to no project.
 
+## Correcting a venue
+
+**Edit** on a paper changes its venue and year; **Find the venue** looks them up. The PDF then moves to the matching folder.
+The citekey stays the same, so citations keep working. To find papers to correct, pick an odd name under Venues in the filters.
+
+**Tools > Venues** lists every venue with its short and long name. Rename one, or merge two by giving them the same short name;
+papers recorded under the old name follow. Then run Organise PDFs, since the short name names the folder.
+The changes are in `database.changes.json`, and `merge_changes.py` puts them in the database's `venues` and `venue_aliases` tables.
+The names to start with are in `shared/venues.json`.
+
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can
@@ -100,6 +110,7 @@ with a suggestion read from page 1, and confirmed in the app (Edit > My PDF is).
 Extra copies of a paper are kept next to the main one as `<citekey>.<source>.pdf`.
 Then upload the PDFs, and the database as `database.sqlite`, to the app folder.
 For PDFs already on OneDrive, **Tools > Organise PDFs** in the app moves them to the same places.
+PDFs whose name could belong to several papers are matched by the title on their first page. The database needs unique citekeys first.
 
 ## Getting your changes into the database file
 

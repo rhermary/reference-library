@@ -9,10 +9,22 @@ const RULES = (data.rules as [string, string, string][]).map(
   ([pattern, flags, name]) => [new RegExp(pattern, flags), name] as const,
 );
 
+/** Long names to start with; the ones in the library's venues table win. */
+export const LONG_NAMES: Record<string, string> = data.names;
+
+/** Names changed or added in the library: any name in lower case -> the short name now. Set by db.ts. */
+let known = new Map<string, string>();
+export function setKnownVenues(names: Map<string, string>): void {
+  known = names;
+}
+
 export function shortVenue(venue: string | null | undefined): string {
   const v = (venue ?? "").trim();
   if (!v) return "";
-  return RULES.find(([re]) => re.test(v))?.[1] ?? v;
+  const own = known.get(v.toLowerCase());
+  if (own) return own;
+  const short = RULES.find(([re]) => re.test(v))?.[1] ?? v;
+  return known.get(short.toLowerCase()) ?? short;
 }
 
 /** Whether a short name can be a folder name as it is: "CVPR", "CVPRW-VAND", but not "Journal of Official Statistics". */
