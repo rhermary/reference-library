@@ -20,6 +20,7 @@ import { Store, type SyncState } from "./store";
 import { putFirst } from "./readnext";
 import { openAdd } from "./views/add";
 import { initReviews } from "./views/reviews";
+import { initScreening, screeningChanged } from "./views/screening";
 import { initToday, renderToday } from "./views/today";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
@@ -364,12 +365,14 @@ initTopics();
 initCalendar();
 initReviews();
 initToday();
+initScreening();
 
 app.refresh = () => {
   refreshFilters();
   renderResults();
   renderCalendar();
   renderToday();
+  screeningChanged();
   if (app.openReviews) app.showReviews(true);
 };
 

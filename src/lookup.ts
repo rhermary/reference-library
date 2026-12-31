@@ -172,6 +172,18 @@ export async function findVenue(title: string): Promise<{ venue: string; year: n
   return same ? { venue: same.venue, year: same.year } : null;
 }
 
+/** A paper's abstract, looked up by its title. "" if it isn't found. */
+export async function findAbstract(title: string): Promise<string> {
+  // Commas and colons mean something in OpenAlex searches.
+  const words = title.replace(/[^\p{L}\p{N}-]+/gu, " ").trim();
+  const data = await getJson(`${OPENALEX}/works?search=${encodeURIComponent(words)}&per_page=5&select=title,abstract_inverted_index`);
+  const same = (data.results ?? []).find((w: any) => w.abstract_inverted_index && norm(w.title ?? "") === norm(title));
+  if (!same) return "";
+  const text: string[] = [];
+  for (const [word, places] of Object.entries<number[]>(same.abstract_inverted_index)) for (const i of places) text[i] = word;
+  return text.filter(Boolean).join(" ").replace(/^abstract[:.]?\s+/i, "");
+}
+
 /** A BibTeX entry for a reference, with the library's citekey. */
 export function toBibtex(a: {
   citekey: string;
