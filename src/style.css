@@ -280,6 +280,9 @@ button.link.danger { color: var(--danger); }
 .note-preview h2 { font-size: 1.15rem; }
 .note-preview h3 { font-size: 1rem; }
 .markdown mark { background: #ffe066; color: #111; padding: 0 .1em; }
+.pdf-note { display: block; width: fit-content; margin: .4rem 0; padding: .4rem .7rem; border: 1px solid var(--line); border-left: 4px solid #ffe066; border-radius: 6px; background: var(--surface); }
+.pdf-note p { margin: 0 0 .2rem; }
+.pdf-note small { color: var(--muted); }
 .markdown blockquote { border-left: 3px solid var(--line); margin: .5rem 0; padding-left: .7rem; color: var(--muted); }
 .markdown a { color: var(--accent); }
 .markdown pre { overflow: auto; padding: .5rem .6rem; border-radius: 6px; background: var(--accent-soft); }

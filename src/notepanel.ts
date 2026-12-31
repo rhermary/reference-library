@@ -205,23 +205,36 @@ export class NotePanel {
     if (el) el.textContent = text;
   }
 
-  /** ![[#^note-…]] is the text of a note typed on the PDF. */
-  private withNotes(text: string): string {
-    if (!text.includes("![[#^")) return text;
+  /** Show ![[#^note-…]] as the note typed on the PDF, in a frame, so that it doesn't read as the text around it. */
+  private render(text: string): void {
     const notes = new Map(this.all().filter(isNote).map((h) => [(h as { anchor?: string }).anchor ?? anchorOf(h.id), h]));
-    return text.replace(/!\[\[#\^([\w-]+)(?:\|[^\]]*)?\]\]/g, (all, name) => {
-      const h = notes.get(name);
-      return h ? `${h.comment.trim()} *(p. ${h.page})*` : all;
-    });
+    const box = this.$("note-preview");
+    // The Markdown is rendered with a mark in place of the note.
+    box.innerHTML = renderMarkdown(text.replace(/!\[\[#\^([\w-]+)(?:\|[^\]]*)?\]\]/g, (all, name) => (notes.has(name) ? `\uE000${name}\uE001` : all)), this.note?.path);
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const found: Text[] = [];
+    while (walk.nextNode()) if (walk.currentNode.nodeValue!.includes("\uE000")) found.push(walk.currentNode as Text);
+    for (const node of found)
+      node.replaceWith(
+        ...node.nodeValue!.split(/\uE000([\w-]+)\uE001/).map((part, i) => {
+          if (i % 2 === 0) return part;
+          const h = notes.get(part)!;
+          const frame = document.createElement("span");
+          frame.className = "pdf-note";
+          frame.innerHTML = `${renderMarkdown(h.comment.trim(), this.note?.path)}<small>📝 p. ${h.page}${h.text ? `, near “${esc(h.text)}”` : ""}</small>`;
+          return frame;
+        }),
+      );
   }
 
   private setPreview(on: boolean) {
     if (!this.view) return;
     if (on) {
-      const text = this.withNotes(textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, ""));
+      const text = textOf(this.view).replace(/^---\n[\s\S]*?\n---\n/, "");
       // A new note only has the paper's title.
       const empty = !text.replace(/^\s*# .*/, "").trim();
-      this.$("note-preview").innerHTML = renderMarkdown(text, this.note?.path) + (empty ? `<p><button class="link" data-write>Nothing written yet. Click to write.</button></p>` : "");
+      this.render(text);
+      if (empty) this.$("note-preview").insertAdjacentHTML("beforeend", `<p><button class="link" data-write>Nothing written yet. Click to write.</button></p>`);
     }
     this.$("note-preview").hidden = !on;
     this.$("note-edit").hidden = on;
