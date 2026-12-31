@@ -205,8 +205,8 @@ function openEditor(li: HTMLElement, a: Article) {
     <div class="row">
       <label class="grow">Venue<input data-f="venue" list="venue-list" value="${esc(a.venue)}" placeholder="CVPR, BMVC, arXiv…" /></label>
       <label>Year<input data-f="year" type="number" value="${a.year ?? ""}" /></label>
-      <button class="small ghost" data-act="find-venue">Find the venue</button>
     </div>
+    <div class="row"><button class="small ghost" data-act="find-venue">Find the venue</button></div>
     <p class="muted" data-f="venue-msg" hidden></p>
     <datalist id="venue-list">${lib().venues().map((v) => `<option value="${esc(v.value)}">`).join("")}</datalist>
     <label>Tags (comma-separated)<input data-f="tags" list="tag-list" value="${esc(splitList(a.tags).join(", "))}" /></label>
