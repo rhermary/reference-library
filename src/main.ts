@@ -28,7 +28,7 @@ import { openOrganise } from "./views/organise";
 import { noteIndex, syncNotes } from "./notes";
 
 // Text search also looks inside notes (kept on this device after each sync).
-Library.noteText = (k) => noteIndex.get(k);
+Library.notes = noteIndex;
 
 app.settings = loadSettings();
 let signedIn = false;
@@ -174,8 +174,8 @@ function card(a: Article, i: number): string {
 
 function renderResults() {
   const text = ($("q") as HTMLInputElement).value;
-  rows = lib().search({ text, ...filters, limit: 100 });
-  const total = rows.length < 100 ? rows.length : lib().count({ text, ...filters });
+  const { papers, total } = lib().find({ text, ...filters, limit: 100 });
+  rows = papers;
   $("count").textContent =
     `${total.toLocaleString()} paper${total === 1 ? "" : "s"}` + (total > rows.length ? `, showing the newest ${rows.length}` : "");
   $("results").innerHTML = rows.map(card).join("");
