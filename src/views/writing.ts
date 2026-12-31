@@ -1,10 +1,10 @@
 // The Dailies and Notes tabs: a list on the left, the note on the right. On a phone, one then the other.
 
 import { $, app, esc, lib, online } from "../app";
-import { get, set } from "../cache";
 import { DailyNote, dayText } from "../dailynote";
 import { localDay, utc } from "../dates";
 import * as drive from "../drive";
+import * as tabs from "../tabs";
 import { NOTES_FOLDER, loadNote, removeNote, saveNote } from "../notes";
 import { PageNote } from "../pagenote";
 import type { Article } from "../db";
@@ -13,7 +13,6 @@ import { DAILIES_FOLDER, cleanName, dailies, dailyFiles, dayOf, fileUrl, firstWo
 type Tab = "dailies" | "notes";
 const MANY = 60;
 const FOLDERS_KEY = "reference-library:open-folders";
-const LAST_KEY = "notes:last";
 
 let daily: DailyNote;
 let page: PageNote;
@@ -27,6 +26,9 @@ let problem = "";
 export function initWriting(): void {
   app.showWriting = showWriting;
   app.openNote = openLink;
+  app.dailyDay = () => daily.day;
+  app.showNote = showNote;
+  app.leaveNote = leaveNote;
   pagesHooks.changed = changed;
   initPictures();
   const part = (tab: Tab, title: string, button: string) => `
@@ -85,10 +87,10 @@ const query = (tab: Tab) => ($("writing").querySelector<HTMLInputElement>(`[data
 /** On a phone: show the note, or the list. */
 const reading = (tab: Tab, on: boolean) => $("writing").querySelector(`[data-tab="${tab}"]`)!.classList.toggle("reading", on);
 
-function showWriting(tab: Tab | null): void {
+function showWriting(tab: Tab | null, day?: string): void {
   if (tab === app.openWriting) return;
   if (app.openWriting === "dailies") void daily.leave();
-  if (app.openWriting === "notes") void page.close();
+  if (app.openWriting === "notes") closePage();
   app.openWriting = tab;
   $("library").classList.toggle("on-writing", tab !== null);
   app.navChanged();
@@ -99,18 +101,20 @@ function showWriting(tab: Tab | null): void {
   reading(tab, false);
   render();
   window.scrollTo({ top: 0 });
-  if (tab === "dailies") daily.start();
-  else
-    void get<string>(LAST_KEY).then((last) => {
-      if (last && app.openWriting === "notes" && !page.path && freeNotes().includes(last)) void openPage(last, false);
-    });
+  if (tab === "dailies") {
+    if (day) void daily.open(day);
+    else daily.start();
+    reading(tab, !!day);
+  }
   void refreshPages();
 }
 
 /** Look for notes written on another device. */
 export async function refreshPages(): Promise<void> {
   if (!online()) return;
-  await syncPages().catch(() => undefined);
+  await syncPages()
+    .then(() => tabs.prune("note", freeNotes()))
+    .catch(() => undefined);
 }
 
 function changed(): void {
@@ -222,15 +226,43 @@ const defaultFolder = () => (page.path ? inNotes(`${folderOf(page.path)}/`) : `$
 
 const nameForm = (label: string, value: string) => `<form class="row"><input value="${esc(value)}" aria-label="${label}" placeholder="${label}" required /><button class="small">${form === "new" ? "Create" : "Rename"}</button></form>`;
 
-async function openPage(path: string, show = true, write = false): Promise<void> {
+/** Where the notes shown before were left, and whether they were being written. */
+const left = new Map<string, { top: number; editing: boolean }>();
+
+function closePage(): Promise<void> {
+  if (page.path) left.set(page.path, page.position());
+  return page.close();
+}
+
+/** Open a note in its tab. `replace` uses the present one. */
+async function openPage(path: string, { write = false, replace = false } = {}): Promise<void> {
   form = null;
   problem = "";
-  const opened = page.openPath(path, nameOf(path), write);
-  if (show) reading("notes", true);
-  void set(LAST_KEY, path);
+  tabs.opened(tabs.fileTab("note", path), replace);
+  reading("notes", true);
+  if (path === page.path) return render();
+  void closePage();
+  const was = left.get(path);
+  const opened = page.openPath(path, nameOf(path), write || was?.editing);
   render();
   await opened;
+  if (page.path !== path) return;
+  if (was) page.scrollTo(was.top);
   if (write) page.focus();
+}
+
+/** Show the note of a tab. */
+async function showNote(path: string): Promise<void> {
+  goTo("notes");
+  await openPage(path);
+}
+
+/** Back to the list, without a note. */
+function leaveNote(): void {
+  if (!page.path) return;
+  void closePage();
+  reading("notes", false);
+  render();
 }
 
 /** What a typed name stands for, with its folders. */
@@ -248,7 +280,7 @@ async function onSubmit(f: HTMLFormElement): Promise<void> {
   try {
     const path = pathFor(f.querySelector("input")!.value);
     const same = freeNotes().find((p) => p.toLowerCase() === path.toLowerCase());
-    if (was === "new") return await openPage(same ?? path, true, !same);
+    if (was === "new") return await openPage(same ?? path, { write: !same });
     if (page.path && path !== page.path) {
       if (same && same !== page.path) throw new Error("Another note has this name.");
       await rename(page.path, path);
@@ -271,10 +303,11 @@ async function rename(old: string, now: string): Promise<void> {
   // Worked out while the old name is still in the list.
   const changes: { path: string; text: string }[] = [];
   for (const e of edits) changes.push({ path: e.path, text: e.change((await loadNote({ citekey: nameOf(e.path), title: "", note_path: e.path, note_start: "" } as Article)).text) });
-  await page.close();
+  await closePage();
   await drive.moveItem(item.id, folderOf(now), `${nameOf(now)}.md`);
   pageRemoved(old);
   pageSaved(now, text);
+  tabs.moved(tabs.fileTab("note", old).id, tabs.fileTab("note", now));
   await openPage(now);
   let failed = 0;
   for (const c of changes) {
@@ -330,8 +363,9 @@ function openLink(target: string, from: string): void {
     try {
       // A new one goes next to the note it is linked from.
       const near = from.startsWith(`${NOTES_FOLDER}/`) && !isPaperNote(from) ? inNotes(`${folderOf(from)}/`) : `${localDay().slice(0, 4)}/`;
-      void openPage(path ?? pathFor(name.includes("/") ? name : near + name), true, !path);
+      void openPage(path ?? pathFor(name.includes("/") ? name : near + name), { write: !path });
     } catch (err) {
+      tabs.toMain();
       problem = (err as Error).message;
       render();
     }
@@ -344,12 +378,12 @@ async function openSketch(path: string): Promise<void> {
 }
 
 /** Open a file of the two tabs, where it belongs. */
-export async function openFound(path: string): Promise<void> {
+export async function openFound(path: string, replace = false): Promise<void> {
   if (isPaperNote(path)) return openPaper(path);
   if (isDrawing(path)) return openSketch(path);
   const day = [...dailies()].find(([, p]) => p === path)?.[0];
   goTo(day ? "dailies" : "notes");
-  if (!day) return openPage(path);
+  if (!day) return openPage(path, { replace });
   reading("dailies", true);
   await daily.open(day);
 }
@@ -366,7 +400,7 @@ export async function openDaily(day: string): Promise<void> {
 export async function openNew(path: string): Promise<void> {
   const same = freeNotes().find((p) => p.toLowerCase() === path.toLowerCase());
   goTo("notes");
-  await openPage(same ?? path, true, !same);
+  await openPage(same ?? path, { write: !same });
 }
 
 function openPaper(path: string): void {
@@ -374,9 +408,11 @@ function openPaper(path: string): void {
 }
 
 function goTo(tab: Tab): void {
-  if (app.openWriting === tab && app.openMapPath === null) return;
-  void app.closeMap();
-  document.getElementById("viewer-close")?.click();
+  if (tab === "dailies") {
+    if (app.openWriting === tab && !tabs.activeTab()) return;
+    tabs.toMain();
+  } else tabs.keepMain();
+  if (app.openWriting === tab) return;
   app.showTopic(null);
   showWriting(tab);
 }
@@ -418,7 +454,9 @@ async function onClick(e: Event): Promise<void> {
     return renderList();
   }
   if (d.path) {
-    return openFound(d.path);
+    // From the list, a note takes the place of the one in this tab. With ⌘ or Ctrl it gets its own.
+    const { metaKey, ctrlKey } = e as MouseEvent;
+    return openFound(d.path, !!el.closest("aside") && tabs.activeTab()?.kind === "note" && !metaKey && !ctrlKey);
   }
   if (d.newDrawing !== undefined) {
     const { newDrawingPath } = await import("../drawing");
@@ -443,7 +481,8 @@ async function onClick(e: Event): Promise<void> {
       await page.close();
       await removeNote(path);
       pageRemoved(path);
-      reading("notes", false);
+      left.delete(path);
+      await tabs.close(tabs.fileTab("note", path).id);
     } catch (err) {
       problem = `The note was not deleted: ${(err as Error).message}`;
     }

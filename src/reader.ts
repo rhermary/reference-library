@@ -20,6 +20,7 @@ import { withPdf } from "./pdfsource";
 import { makeOfficial } from "./scratch";
 import { readNext } from "./readnext";
 import { allMaps } from "./views/nav";
+import * as tabs from "./tabs";
 import * as viewer from "./viewer";
 
 let paper: Article | null = null;
@@ -41,15 +42,113 @@ popupHooks.after = () => void panel.reload().then(() => (paper ? sync() : undefi
 let versions: Version[] = [];
 let shown: Version | null = null;
 /** What was read from them, by path. */
-const read = new Map<string, VersionText>();
+let read = new Map<string, VersionText>();
 /** The path of the PDF each highlight made in the app is on. */
 let place = new Map<string, string>();
 /** Goes up when a paper is opened or closed: work for the previous one then stops. */
 let session = 0;
 
-/** Open a paper, optionally at a highlight. `bytes` lets tests pass a PDF directly instead of loading it from OneDrive. */
-export async function openPaper(a: Article, { at, bytes }: { at?: Shown; bytes?: Uint8Array } = {}): Promise<void> {
-  if (paper) viewer.closeViewer();
+/** A paper in a tab that isn't the one on screen. Its PDF doesn't have to be read again. */
+interface Kept {
+  paper: Article;
+  versions: Version[];
+  shown: Version;
+  read: Map<string, VersionText>;
+  place: Map<string, string>;
+  openedAt: number;
+  jumped: boolean;
+  recorded: number;
+  panel: boolean;
+  pdf: viewer.Aside;
+}
+/** The last ones only, for the memory. The others are opened again where they were left. */
+const MAX_KEPT = 3;
+const kept = new Map<string, Kept>();
+
+/** Nothing is read any more. */
+function reset(): void {
+  void panel.close();
+  paper = null;
+  session++;
+  versions = [];
+  shown = null;
+  read = new Map();
+  place = new Map();
+  stopPlacing();
+  showVersions();
+  hideToolbar();
+  $("viewer-reading").hidden = true;
+  document.body.classList.remove("panel-open");
+}
+
+function savePlace(): void {
+  const at = viewer.place();
+  if (at && paper && isMain()) tabs.setPlace(tabs.paperTab(paper).id, at);
+}
+
+/** Put the paper aside: its tab stays open. */
+function leave(): void {
+  if (!paper) return;
+  const { id } = tabs.paperTab(paper);
+  savePlace();
+  remember();
+  const state = { paper, versions, shown, read, place, openedAt, jumped, recorded, panel: document.body.classList.contains("panel-open") };
+  const pdf = viewer.putAside();
+  if (pdf && state.shown) kept.set(id, { ...state, shown: state.shown, pdf });
+  for (const old of [...kept.keys()].slice(0, -MAX_KEPT)) forget(old);
+  reset();
+}
+
+function forget(id: string): void {
+  const k = kept.get(id);
+  if (k) viewer.drop(k.pdf);
+  kept.delete(id);
+}
+
+app.leavePaper = leave;
+app.closePaper = (id) => {
+  if (paper && tabs.paperTab(paper).id === id) viewer.closeViewer();
+  forget(id);
+};
+viewer.hooks.leave = tabs.toUnder;
+
+/** Show a paper that was put aside. */
+async function comeBack(a: Article, k: Kept, at?: Shown): Promise<void> {
+  paper = a;
+  session++;
+  ({ versions, shown, read, place, openedAt, jumped, recorded } = k);
+  document.body.classList.toggle("panel-open", k.panel);
+  void panel.open(a);
+  showReading(a);
+  void showPlaces(a);
+  showVersions();
+  viewer.takeBack(k.pdf, a.title);
+  if (at) await go(at);
+  await sync();
+}
+
+interface OpenOptions {
+  at?: Shown;
+  bytes?: Uint8Array;
+  /** In the present tab, in place of the paper that is there. */
+  replace?: boolean;
+  /** Even if it is open already: its PDF changed. */
+  again?: boolean;
+}
+
+/** Open a paper in its tab, optionally at a highlight. `bytes` lets tests pass a PDF directly instead of loading it from OneDrive. */
+export async function openPaper(a: Article, { at, bytes, replace, again }: OpenOptions = {}): Promise<void> {
+  const tab = tabs.paperTab(a);
+  if (paper && tabs.paperTab(paper).id === tab.id && !again && !bytes) return at ? go(at) : undefined;
+  if (paper) replace || again ? viewer.closeViewer() : leave();
+  tabs.opened(tab, replace);
+  const before = kept.get(tab.id);
+  if (before && !bytes && !again && before.paper.pdf_path === a.pdf_path) {
+    kept.delete(tab.id);
+    return comeBack(a, before, at);
+  }
+  forget(tab.id);
+  const left = again ? undefined : tabs.placeOf(tab.id);
   paper = a;
   openedAt = Date.now();
   jumped = !!at;
@@ -81,6 +180,7 @@ export async function openPaper(a: Article, { at, bytes }: { at?: Shown; bytes?:
   }
   if (!(await show(versions.find((v) => v.label === at?.elsewhere) ?? versions[0]))) return;
   if (at) viewer.goTo(at.page, at.rects[0]?.y ?? 0);
+  else if (left) viewer.setPlace(left);
   const list = await listing;
   if (mine !== session) return;
   versions = list;
@@ -135,6 +235,7 @@ function remember(): void {
 viewer.hooks.closing = remember;
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
+  savePlace();
   remember();
   void app.store?.save();
 });
@@ -163,7 +264,7 @@ $("viewer-official").onclick = async () => {
     return;
   }
   app.refresh();
-  if (paper === a) await openPaper(lib().get(a.citekey, a.title)!);
+  if (paper === a) await openPaper(lib().get(a.citekey, a.title)!, { again: true });
 };
 
 /** Go to a highlight, in the version of the PDF it is in. */
@@ -175,20 +276,7 @@ async function go(h: Shown): Promise<void> {
   viewer.goTo(h.page, h.rects[0]?.y ?? 0);
 }
 
-viewer.hooks.closed = () => {
-  void panel.close();
-  paper = null;
-  session++;
-  versions = [];
-  shown = null;
-  read.clear();
-  place = new Map();
-  stopPlacing();
-  showVersions();
-  hideToolbar();
-  $("viewer-reading").hidden = true;
-  document.body.classList.remove("panel-open");
-};
+viewer.hooks.closed = reset;
 
 viewer.hooks.pageDrawn = (div, n) => paintPage(div, n);
 
@@ -246,7 +334,7 @@ $("viewer-next").onclick = async () => {
   const then = next;
   await setStatus(a, READ);
   if (paper !== a) return;
-  if (then) await openPaper(then);
+  if (then) await openPaper(then, { replace: true });
   else showReading(a);
 };
 
@@ -276,10 +364,7 @@ async function showPlaces(a: Article): Promise<void> {
       )
       .join("")}
     ${places.length ? "" : `<p class="muted small">Not on a map yet.</p>`}`;
-  const open = async (path: string, how: { at?: Article; add?: Article }) => {
-    viewer.closeViewer();
-    await (await import("./maps")).openMap(path, how);
-  };
+  const open = async (path: string, how: { at?: Article; add?: Article }) => (await import("./maps")).openMap(path, how);
   box.onclick = (e) => {
     const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path]")?.dataset.path;
     if (path) void open(path, { at: a });

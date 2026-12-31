@@ -4,15 +4,21 @@
 :root { --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --serif: "IBM Plex Serif", Georgia, serif;
   font-family: var(--sans); accent-color: var(--accent); }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--text); }
+body { margin: 0; padding-top: var(--strip); background: var(--page); color: var(--text); }
 [hidden] { display: none !important; }
+/* The top bar, with the open tabs. It stays over everything but the pop-ups. */
+:root { --strip: calc(3rem + env(safe-area-inset-top)); }
 .bar {
-  position: sticky; top: 0; z-index: 2; display: flex; gap: .5rem; align-items: center;
-  padding: .6rem max(1rem, env(safe-area-inset-left)); background: var(--surface); border-bottom: 1px solid var(--line);
+  position: fixed; inset: 0 0 auto 0; z-index: 21; height: var(--strip); display: flex; gap: .5rem; align-items: center; background: var(--page); border-bottom: 1px solid var(--line);
+  padding: env(safe-area-inset-top) max(.7rem, env(safe-area-inset-right)) 0 max(.5rem, env(safe-area-inset-left));
 }
-.bar h1 { margin: 0; flex: 1; min-width: 0; }
-.bar h1 .icon { display: none; height: 34px; width: 34px; }
-body.nav-hidden .bar h1 .icon { display: block; }
+.bar h1 { margin: 0; flex: 1; }
+.bar h1 .icon { display: block; height: 30px; width: 30px; }
+body:has(#library:not([hidden])) .bar h1 { display: none; }
+.bar > button, .bar > .sync { flex: none; }
+.bar > button { padding: .35rem .7rem; font-size: .9rem; }
+.bar > .nav-toggle { border-color: transparent; font-size: 1.05rem; }
+.bar > .sync { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
 .card h2 { margin-top: 0; font-size: 1rem; }
@@ -114,16 +120,17 @@ ul.plan { padding-left: 1.1rem; font-size: .85rem; max-height: 50vh; overflow: a
 ul.plan li { margin-bottom: .5rem; }
 @media (max-width: 600px) {
   .filters input { min-width: 0; }
-  .bar h1 { min-width: 34px; }
-  .bar button { padding: .5rem .7rem; white-space: nowrap; }
+  .bar { gap: .3rem; }
+  .bar > button { padding: .45rem .6rem; }
   .bar .wide { display: none; }
-  .sync { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar > .sync { max-width: 5rem; }
+  .bar > .sync.saved { display: none; }
 }
 
 /* Main sidebar: projects and maps. It stays next to the library and the maps; on small screens it slides over them. */
 :root { --nav: 250px; }
 body { padding-left: var(--nav); }
-#nav { position: fixed; inset: 0 auto 0 0; z-index: 12; width: var(--nav); display: flex; flex-direction: column; font-size: .92rem;
+#nav { position: fixed; inset: var(--strip) auto 0 0; z-index: 12; width: var(--nav); display: flex; flex-direction: column; font-size: .92rem;
   padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--surface); border-right: 1px solid var(--line); }
 .nav-logo { padding: .7rem 1rem .5rem; }
 .nav-logo img { display: block; height: 32px; width: auto; }
@@ -164,8 +171,7 @@ body.nav-hidden #nav { display: none; }
   #nav, body.nav-hidden #nav { display: flex; width: min(300px, 85vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   /* Visible at once, so that a field in it can take the focus. */
   body.nav-open #nav { visibility: visible; transition: transform .2s; transform: none; box-shadow: 0 0 24px rgba(0,0,0,.3); }
-  body.nav-open #nav-backdrop { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.35); }
-  .bar h1 .icon { display: block; }
+  body.nav-open #nav-backdrop { display: block; position: fixed; inset: var(--strip) 0 0 0; z-index: 11; background: rgba(0,0,0,.35); }
   #nav-tree li button:not(.plus) { padding: .55rem .5rem; }
 }
 /* An open map needs the width: the sidebar slides over it on tablets and laptops too. */
@@ -173,14 +179,17 @@ body.nav-hidden #nav { display: none; }
   body.on-map, body.on-map.nav-hidden { --nav: 0px; }
   body.on-map #nav, body.on-map.nav-hidden #nav { display: flex; width: min(300px, 85vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   body.on-map.nav-open #nav { visibility: visible; transition: transform .2s; transform: none; box-shadow: 0 0 24px rgba(0,0,0,.3); }
-  body.on-map.nav-open #nav-backdrop { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.35); }
+  body.on-map.nav-open #nav-backdrop { display: block; position: fixed; inset: var(--strip) 0 0 0; z-index: 11; background: rgba(0,0,0,.35); }
 }
+/* Over a paper it always slides. What is under the paper keeps its place. */
+body.nav-open:has(#viewer:not([hidden])) #nav { display: flex; width: min(300px, 85vw); z-index: 25; box-shadow: 0 0 24px rgba(0,0,0,.3); }
+body.nav-open:has(#viewer:not([hidden])) #nav-backdrop { display: block; position: fixed; inset: var(--strip) 0 0 0; z-index: 24; background: rgba(0,0,0,.35); }
 @media (prefers-reduced-motion: reduce) { #nav { transition: none !important; } }
 #library-title { margin: 0 0 .5rem; font-size: 1.3rem; }
 
 /* Library layout: list + filters */
 #library { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 1.2rem; align-items: start; }
-#sidebar { position: sticky; top: 4rem; max-height: calc(100vh - 5rem); overflow: auto; font-size: .88rem; padding-right: .3rem; }
+#sidebar { position: sticky; top: calc(1rem + var(--strip)); max-height: calc(100vh - 2rem - var(--strip)); overflow: auto; font-size: .88rem; padding-right: .3rem; }
 body.filters-hidden #library { grid-template-columns: minmax(0, 1fr); }
 body.filters-hidden #sidebar { display: none; }
 #results li { cursor: pointer; }
@@ -201,14 +210,14 @@ body.filters-hidden #sidebar { display: none; }
 .chip.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); cursor: pointer; font-size: .78rem; padding: .15rem .6rem; }
 @media (max-width: 1250px) {
   #library { grid-template-columns: minmax(0, 1fr); }
-  #sidebar, body.filters-hidden #sidebar { display: none; position: fixed; inset: 3.2rem 0 0 var(--nav); max-height: none; z-index: 5;
+  #sidebar, body.filters-hidden #sidebar { display: none; position: fixed; inset: var(--strip) 0 0 var(--nav); max-height: none; z-index: 5;
     background: var(--page); padding: 1rem; border-top: 1px solid var(--line); }
   body.sidebar-open #sidebar { display: block; }
   #sidebar .done { display: block; position: sticky; top: 0; z-index: 1; }
 }
 
 /* PDF viewer */
-#viewer { position: fixed; inset: 0; z-index: 20; background: var(--viewer); display: flex; flex-direction: column; }
+#viewer { position: fixed; inset: var(--strip) 0 0 0; z-index: 20; background: var(--viewer); display: flex; flex-direction: column; }
 body:has(#viewer:not([hidden]), #maps:not([hidden]), #screen:not([hidden]), dialog[open]) { overflow: hidden; }
 .viewer-bar { display: flex; gap: .5rem; align-items: center; padding: .5rem max(.8rem, env(safe-area-inset-left));
   background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -337,7 +346,7 @@ a.cite:hover { text-decoration: underline; }
 }
 
 /* Mind maps */
-#maps { position: fixed; inset: 0 0 0 var(--nav); z-index: 10; background: var(--page); display: flex; flex-direction: column; }
+#maps { position: fixed; inset: var(--strip) 0 0 var(--nav); z-index: 10; background: var(--page); display: flex; flex-direction: column; }
 #maps .viewer-bar { gap: .7rem; }
 #maps-title { flex: 0 1 auto; min-width: 0; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #maps-tabs { flex: 1 1 0; min-width: 0; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
@@ -731,7 +740,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 @media (pointer: coarse) { #today-q { font-size: 16px; } .queue li > button.ghost { min-width: 2.6rem; min-height: 2.6rem; } }
 
 /* Going through papers one by one: list, page 1, one button per status */
-#screen { position: fixed; inset: 0 0 0 var(--nav); z-index: 10; background: var(--page); display: flex; flex-direction: column; }
+#screen { position: fixed; inset: var(--strip) 0 0 var(--nav); z-index: 10; background: var(--page); display: flex; flex-direction: column; }
 #screen-title { flex: 1; min-width: 0; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #screen button:disabled { opacity: .4; }
 .screen-main { flex: 1; min-height: 0; display: flex; }
@@ -767,7 +776,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* Dailies and notes: the list, and the note */
 #writing { display: none; min-width: 0; }
 #library.on-writing > #writing { display: block; }
-.writing { --tall: calc(100dvh - 6.3rem); display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 1.1rem; }
+.writing { --tall: calc(100dvh - 2rem - var(--strip)); display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 1.1rem; }
 .writing > aside { display: flex; flex-direction: column; height: var(--tall); min-width: 0; }
 .writing-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
 .writing-head h2 { margin: 0; font-size: 1.3rem; }
@@ -799,14 +808,14 @@ progress::-moz-progress-bar { background: var(--accent); }
 .writing-links ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; max-height: 5rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .writing-back { display: none; }
 @media (max-width: 760px) {
-  .writing { display: block; --tall: calc(100dvh - 6.3rem); }
+  .writing { display: block; --tall: calc(100dvh - 2rem - var(--strip)); }
   .writing > aside { height: auto; }
   .writing-list { overflow: visible; }
   .writing:not(.reading) > section, .writing.reading > aside { display: none; }
   .writing-back { display: block; align-self: flex-start; margin-bottom: .5rem; }
   .month button { aspect-ratio: auto; height: 2.5rem; }
 }
-@media (max-width: 600px) { .writing { --tall: calc(100dvh - 10rem - env(safe-area-inset-bottom)); } }
+@media (max-width: 600px) { .writing { --tall: calc(100dvh - 6.2rem - var(--strip) - env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) { #writing input { font-size: 16px; } }
 .note-link { text-decoration: none; }
 .note-link.missing { opacity: .75; text-decoration: underline dashed; text-underline-offset: 3px; }
@@ -819,12 +828,10 @@ img.drawing { cursor: pointer; }
 #drawing iframe { flex: 1; width: 100%; border: none; }
 
 /* Search everything */
-#search-btn { display: flex; align-items: center; gap: .5rem; flex: 0 1 26rem; min-width: 0; color: var(--muted); text-align: left; }
+#search-btn { display: flex; align-items: center; gap: .5rem; flex: none; margin: 0 .7rem .5rem; padding: .45rem .6rem; color: var(--muted); text-align: left; }
 #search-btn .icon { flex: none; width: 1.2rem; height: 1.2rem; }
 #search-btn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #search-btn kbd { font: inherit; font-size: .8rem; }
-.bar h1:has(~ #search-btn:not([hidden])) { flex: 0 1 auto; }
-.bar #search-btn ~ .sync { margin-left: auto; }
 #search { width: min(720px, 94vw); height: min(760px, 86dvh); margin: 7dvh auto auto; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 #search[open] { display: flex; flex-direction: column; }
 #search::backdrop { background: rgba(0,0,0,.4); }
@@ -850,7 +857,7 @@ img.drawing { cursor: pointer; }
 #search > [role=status] { margin: 0; padding: 0 1.4rem; }
 #search > [role=status]:not(:empty) { padding-bottom: .6rem; }
 @media (pointer: coarse) { #search input { font-size: 16px; } #search-btn kbd { display: none; } }
-@media (max-width: 600px) { #search { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: none; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } #search-btn { flex: none; } }
+@media (max-width: 600px) { #search { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: none; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } }
 
 /* Maths */
 .math.display { display: block; overflow: auto hidden; padding: .2rem 0; }
@@ -913,3 +920,24 @@ img.drawing { cursor: pointer; }
 .writing-links > p { margin: .3rem 0 0; }
 @media (max-width: 760px) { .project-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (pointer: coarse) { #project input { font-size: 16px; } }
+
+/* Open tabs: the page of the sidebar, then papers, maps and notes */
+#open-tabs { flex: 1; min-width: 0; align-self: stretch; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+#open-tabs::-webkit-scrollbar { display: none; }
+#open-tabs ul { display: flex; height: 100%; margin: 0; padding: 0; list-style: none; }
+#open-tabs li { flex: 0 1 15rem; min-width: 7.5rem; display: flex; align-items: center; border-right: 1px solid var(--line); color: var(--muted); }
+#open-tabs li:first-child { flex: none; min-width: 0; max-width: 13rem; border-left: 1px solid var(--line); }
+#open-tabs li:hover { color: var(--text); }
+#open-tabs li.on { background: var(--surface); color: var(--text); box-shadow: inset 0 3px var(--accent); }
+#open-tabs button { height: 100%; border: none; border-radius: 0; background: none; color: inherit; font-size: .88rem; }
+#open-tabs button:focus-visible { outline-offset: -3px; }
+#open-tabs [data-tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: 0 .2rem 0 .7rem; text-align: left; }
+#open-tabs li:first-child [data-tab] { padding-right: .9rem; }
+#open-tabs [data-tab] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#open-tabs .on [data-tab] { font-weight: 600; }
+#open-tabs .icon { flex: none; width: 1.05rem; height: 1.05rem; }
+#open-tabs [data-close-tab] { flex: none; width: 2rem; padding: 0; font-size: .75rem; color: var(--muted); }
+#open-tabs [data-close-tab]:hover { color: var(--text); }
+@media (pointer: coarse) { #open-tabs [data-close-tab] { width: 2.6rem; } #open-tabs li { min-width: 9rem; } }
+/* Looking at a PDF of Scratch isn't a tab: it covers them until it is closed. */
+#viewer.preview { inset: 0; z-index: 22; }

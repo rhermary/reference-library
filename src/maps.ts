@@ -26,8 +26,9 @@ import { openCited } from "./notepopup";
 import { notePath } from "./notes";
 import { repoint } from "./papernotes";
 import * as drive from "./drive";
+import * as tabs from "./tabs";
 import { shortVenue } from "./venues";
-import { drawAround, initWorkspace, openNote, resetWorkspace, setMode } from "./workspace";
+import { drawAround, initWorkspace, notePaper, openNote, resetWorkspace, setMode } from "./workspace";
 import { bindZoom } from "./zoom";
 
 /** An open map. Saves keep a reference to it, so they finish correctly after another map is opened. */
@@ -137,7 +138,7 @@ function showConflict(m: OpenMap) {
     window.clearTimeout(saveTimer);
     m.dirty = false;
     await set(cacheKey(m.path), { canvas: m.canvas, eTag: "" } satisfies CachedMap);
-    await showMap(m.path);
+    await showMap(m.path, false, true);
   };
 }
 
@@ -166,8 +167,9 @@ initWorkspace({
   },
 });
 
-/** Open a map by its path, optionally at a paper. With `create`, a map that doesn't exist yet is saved right away. */
-export async function openMap(path: string, { create = false, at, add }: { create?: boolean; at?: Article; add?: Article } = {}): Promise<void> {
+/** Open a map in its tab, optionally at a paper. With `create`, a map that doesn't exist yet is saved right away. `replace` uses the present tab. */
+export async function openMap(path: string, { create = false, at, add, replace }: { create?: boolean; at?: Article; add?: Article; replace?: boolean } = {}): Promise<void> {
+  tabs.opened(tabs.fileTab("map", path), replace);
   if (!map || app.openMapPath !== path) await showMap(path, create);
   if (app.openMapPath !== path || !map) return;
   const n = at && canvas.nodes.find((x) => x.type === "file" && paperFor(x.file)?.citekey === at.citekey);
@@ -178,8 +180,20 @@ export async function openMap(path: string, { create = false, at, add }: { creat
   if (add) addPaper(add);
 }
 
-async function showMap(path: string, create = false): Promise<void> {
+/** The maps shown before, as they were left: going back to one takes no time. */
+interface Kept {
+  map: OpenMap;
+  view: typeof view;
+  mode: string;
+  note: Article | null;
+}
+const MAX_KEPT = 10;
+const kept = new Map<string, Kept>();
+
+/** `again` reads the file again, and only keeps the place. */
+async function showMap(path: string, create = false, again = false): Promise<void> {
   void leaveMap();
+  const before = kept.get(path);
   $("maps").hidden = false;
   app.openMapPath = path;
   app.navChanged();
@@ -191,7 +205,7 @@ async function showMap(path: string, create = false): Promise<void> {
   $("maps-body").innerHTML = `<p class="muted center">Opening…</p>`;
   let loaded: OpenMap;
   try {
-    loaded = await loadMap(path);
+    loaded = before && !again ? before.map : await loadMap(path);
   } catch (err) {
     if (app.openMapPath === path) $("maps-body").innerHTML = `<p class="muted center">Could not open this map: ${esc((err as Error).message)}</p>`;
     return;
@@ -200,7 +214,7 @@ async function showMap(path: string, create = false): Promise<void> {
   map = loaded;
   canvas = loaded.canvas;
   for (const id of ["maps-tools", "maps-modes", "map-papers"]) $(id).hidden = false;
-  setMode(canvas.nodes.length ? "outline" : "papers");
+  setMode(before?.mode ?? (canvas.nodes.length ? "outline" : "papers"));
   $("maps-body").innerHTML = `
     <div id="map-conflict" class="warn floating" hidden></div>
     <div id="map-stage" tabindex="0">
@@ -215,10 +229,13 @@ async function showMap(path: string, create = false): Promise<void> {
   fillProjects(file.folder);
   select(null);
   fitView();
+  if (before && fitted) view = before.view;
   render();
   drawAround();
   bindStage();
   setState(map.eTag ? "Saved" : "New map");
+  if (before?.note && fitted) void openNote(before.note, false);
+  if (before && !again) void readNewer(loaded);
   if (create && !map.eTag) map.dirty = true;
   if (map.dirty) {
     await saveMap();
@@ -226,9 +243,21 @@ async function showMap(path: string, create = false): Promise<void> {
   }
 }
 
+/** A map shown as it was left may have been changed elsewhere since. */
+async function readNewer(m: OpenMap): Promise<void> {
+  await m.saving;
+  const item = await drive.getItemOrNull(m.path).catch(() => null);
+  if (map === m && item && item.eTag !== m.eTag && !m.dirty && !editing) await showMap(m.path, false, true);
+}
+
 /** Save the open map and let go of it. */
 function leaveMap(): Promise<void> {
   editing?.finish();
+  if (map) {
+    kept.delete(map.path);
+    kept.set(map.path, { map, view: { ...view }, mode: $("maps").dataset.mode ?? "outline", note: notePaper() });
+    for (const old of [...kept.keys()].slice(0, -MAX_KEPT)) kept.delete(old);
+  }
   const saved = saveMap();
   map = null;
   canvas = { nodes: [], edges: [] };
@@ -254,7 +283,6 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveMap();
 });
 
-$("maps-close").onclick = () => void closeMap();
 $("map-remove").onclick = () => void deleteMap();
 
 /** Delete the open map. The papers on it and their notes stay. */
@@ -266,6 +294,8 @@ async function deleteMap(): Promise<void> {
   if (!confirm(`Delete the map “${name}”? Its papers and their notes stay in your library. ${where}`)) return;
   // Saved first: nothing is lost if it can't be deleted, and nothing writes it again after.
   await closeMap();
+  kept.delete(path);
+  await tabs.close(tabs.fileTab("map", path).id);
   try {
     const item = await drive.getItemOrNull(path);
     if (item) await drive.removeItem(item.id);
@@ -302,6 +332,8 @@ $("map-project").onchange = async () => {
       $("maps-title").textContent = ($("map-project") as HTMLSelectElement).value || from.name;
     }
     const moved = await drive.getItem(to);
+    tabs.moved(tabs.fileTab("map", from.path).id, tabs.fileTab("map", to));
+    kept.delete(from.path);
     m.path = to;
     m.eTag = moved.eTag;
     setState("Saved");

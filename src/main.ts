@@ -25,6 +25,7 @@ import { initToday, renderToday } from "./views/today";
 import { initProject } from "./views/project";
 import { initWriting, refreshPages } from "./views/writing";
 import { initSearch } from "./views/search";
+import { initTabs, restoreTabs } from "./tabs";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
@@ -362,6 +363,7 @@ $("q").oninput = () => {
   window.clearTimeout(searchTimer);
   searchTimer = window.setTimeout(renderResults, 200);
 };
+initTabs();
 initNav();
 initSidebar(renderResults);
 initInbox();
@@ -393,7 +395,7 @@ function showLibrary() {
   setStatus("");
   app.showToday(true);
   app.refresh();
-  void loadMaps();
+  void restoreTabs().then(loadMaps);
   void refreshInbox();
   if (online())
     void syncNotes()

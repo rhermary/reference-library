@@ -7,6 +7,7 @@ const PATHS = {
   reviews: '<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',
   dailies: '<path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4M9 15h6"/>',
   notes: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>',
+  paper: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
   project: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
 };
 

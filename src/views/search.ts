@@ -11,7 +11,8 @@ import { asPaper } from "../reviewfiles";
 import { topicOf } from "../scratch";
 import { shortVenue } from "../venues";
 import { allTopics, itemsOf } from "./inbox";
-import { allMaps, go } from "./nav";
+import { closeDrawer, allMaps, go } from "./nav";
+import { toMain } from "../tabs";
 import { openFound } from "./writing";
 
 type Kind = "papers" | "highlights" | "papernotes" | "notes" | "dailies" | "maps" | "reviews" | "scratch";
@@ -68,7 +69,10 @@ const reviewTexts = new Map<string, string>();
 
 export function initSearch(): void {
   document.body.append(dialog);
-  $("search-btn").onclick = openSearch;
+  $("search-btn").onclick = () => {
+    closeDrawer();
+    openSearch();
+  };
   $("search-btn").querySelector("kbd")!.textContent = mac ? "⌘K" : "Ctrl K";
   document.addEventListener("keydown", (e) => {
     // On a Mac, Ctrl+K cuts the end of a line.
@@ -221,7 +225,7 @@ function scratch(words: string[]): Group {
         from: topicOf(i.file.path) || "Not in a topic",
         text: i.chosen?.title ? i.file.name : "",
         open: () => leave(async () => {
-          void app.closeMap();
+          toMain();
           app.showTopic(topic);
           await (await import("../viewer")).previewPdf(i.file.path, i.file.name, () => {});
         }),
@@ -305,7 +309,8 @@ const closeDialogs = () => document.querySelectorAll<HTMLDialogElement>("dialog[
 /** Close what covers the page something is about to open on. */
 function leave(open: () => unknown): unknown {
   closeDialogs();
-  if (!$("viewer").hidden) $("viewer-close").click();
+  // A PDF of Scratch. A paper stays open in its tab.
+  if (!$("viewer").hidden && $("viewer").classList.contains("preview")) $("viewer-close").click();
   if (!$("screen").hidden) $("screen-close").click();
   return open();
 }
