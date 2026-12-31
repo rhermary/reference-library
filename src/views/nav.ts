@@ -1,9 +1,11 @@
-// Main sidebar: projects first, each with its mind maps under it, then the maps
-// that belong to no project, the topics of _Scratch, and the tools and settings at the bottom.
+// Main sidebar: Today, Library, Inbox (with the topics of _Scratch) and Reviews and dates, then the
+// projects, each with its mind maps under it, and the tools and settings at the bottom.
+// On a phone the main pages are also tabs at the bottom of the screen.
 
 import { $, app, commit, esc, lib, online } from "../app";
 import { listMaps, mapPath, sameFolder, type MapFile } from "../mapfiles";
-import { addTopic, allTopics, itemsOf } from "./inbox";
+import { icon, type IconName } from "../icons";
+import { addTopic, allTopics, itemsOf, waiting } from "./inbox";
 import { filters, setProject } from "./sidebar";
 
 const HIDDEN_KEY = "reference-library:nav-hidden";
@@ -25,6 +27,8 @@ export function initNav(): void {
     e.preventDefault();
     void onSubmit(e.target as HTMLFormElement);
   });
+  $("dates-tabs").addEventListener("click", onClick);
+  $("tabs").addEventListener("click", onClick);
   app.navChanged = renderNav;
   app.mapsChanged = loadMaps;
 }
@@ -41,6 +45,23 @@ export function closeDrawer(): void {
   document.body.classList.remove("nav-open");
 }
 
+export type Page = "today" | "library" | "inbox" | "reviews" | "calendar";
+
+/** Show one of the main pages, in place of whatever is open. */
+export function go(page: Page): void {
+  void app.closeMap();
+  closeDrawer();
+  if (page === "inbox") return app.showTopic("");
+  if (page === "reviews") return app.showReviews(true);
+  app.showTopic(null);
+  if (page === "today") app.showToday(true);
+  if (page === "calendar") app.showCalendar(true);
+  if (page === "library") {
+    setProject(null);
+    window.scrollTo({ top: 0 });
+  }
+}
+
 /** Read the list of maps from OneDrive. */
 export async function loadMaps(): Promise<void> {
   if (!online()) return;
@@ -53,7 +74,7 @@ export async function loadMaps(): Promise<void> {
 }
 
 function onClick(e: Event) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all], [data-topic], [data-new-topic], [data-reviews], [data-new-review], [data-calendar]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go], [data-projects], [data-project], [data-map], [data-new-map], [data-new-project], [data-topic], [data-new-topic]");
   if (!el) return;
   const { project, map, newMap, topic } = el.dataset;
   if (el.dataset.newTopic !== undefined) {
@@ -65,22 +86,11 @@ function onClick(e: Event) {
     return;
   }
   addingTopic = false;
-  if (el.dataset.calendar !== undefined) {
+  if (el.dataset.go) return go(el.dataset.go as Page);
+  if (el.dataset.projects !== undefined) {
     void app.closeMap();
-    closeDrawer();
-    app.showTopic(null);
-    app.showCalendar(true);
-    return;
-  }
-  if (el.dataset.newReview !== undefined) {
-    closeDrawer();
-    void app.addReviews([]);
-    return;
-  }
-  if (el.dataset.reviews !== undefined) {
-    void app.closeMap();
-    closeDrawer();
-    app.showReviews(true);
+    document.body.classList.add("nav-open");
+    $("nav-tree").querySelector("#nav-projects")?.scrollIntoView({ block: "start" });
     return;
   }
   if (topic !== undefined) {
@@ -107,7 +117,7 @@ function onClick(e: Event) {
     void app.closeMap();
     closeDrawer();
     app.showTopic(null);
-    setProject(project ?? null);
+    setProject(project!);
     window.scrollTo({ top: 0 });
   }
 }
@@ -149,6 +159,9 @@ async function openMap(path: string, create = false) {
 const mapButton = (m: MapFile, label = m.name) =>
   `<li><button data-map="${esc(m.path)}" class="map ${app.openMapPath === m.path ? "on" : ""}"><span>${esc(label)}</span></button></li>`;
 
+const pageButton = (page: Page, on: boolean, name: IconName, label: string, count = "", extra = "") =>
+  `<button data-go="${page}" ${extra} class="page ${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""}>${icon(name)}<span>${label}</span><span class="n">${count}</span></button>`;
+
 const nameForm = (kind: string, placeholder: string) =>
   `<form data-form="${kind}" class="row"><input placeholder="${placeholder}" aria-label="${placeholder}" required /><button class="small">Create</button></form>`;
 
@@ -156,7 +169,9 @@ export function renderNav(): void {
   if ($("library").hidden) return;
   const projects = lib().projects();
   /** Something else than the list of papers is shown. */
-  const onMap = app.openMapPath !== null || app.openTopic !== null || app.openReviews || app.calendarOpen;
+  const elsewhere = app.openToday || app.openTopic !== null || app.openReviews || app.calendarOpen;
+  const onMap = app.openMapPath !== null || elsewhere;
+  const page: Page | null = app.openMapPath !== null ? null : app.openToday ? "today" : app.openTopic === "" ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere && !filters.project ? "library" : null;
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
   const toReview = canMap ? lib().reviews().filter((r) => r.status !== "submitted").length : 0;
@@ -164,8 +179,27 @@ export function renderNav(): void {
   const typing = $("nav-tree").querySelector<HTMLInputElement>("form input");
   const typed = typing?.value ?? "";
   const focused = !!typing && typing === document.activeElement;
+  const dates = page === "reviews" || page === "calendar";
+  // With nothing to review, the calendar is what is left to see.
+  const datesPage: Page = page === "calendar" || page === "reviews" ? page : toReview ? "reviews" : "calendar";
   $("nav-tree").innerHTML = `
-    <div class="nav-head"><h2>Projects</h2><button class="plus" data-new-project title="New project" aria-label="New project">+</button></div>
+    <ul>
+      <li>${pageButton("today", page === "today", "today", "Today")}</li>
+      <li>${pageButton("library", page === "library", "library", "Library", lib().total().toLocaleString())}</li>
+      ${
+        canMap
+          ? `<li><div class="nav-row">${pageButton("inbox", page === "inbox", "inbox", "Inbox", String(waiting() || ""))}<button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
+        ${addingTopic ? nameForm("topic", "Topic name") : ""}
+        <ul>${allTopics()
+          .map(
+            (t) => `<li><button data-topic="${esc(t)}" class="${app.openMapPath === null && app.openTopic === t ? "on" : ""}"><span>${esc(t)}</span><span class="n">${itemsOf(t).length}</span></button></li>`,
+          )
+          .join("")}</ul></li>`
+          : ""
+      }
+      <li>${pageButton(datesPage, dates, "reviews", "Reviews and dates", String(toReview || ""), canMap ? "data-reviews" : "")}</li>
+    </ul>
+    <div class="nav-head" id="nav-projects"><h2>Projects</h2><button class="plus" data-new-project title="New project" aria-label="New project">+</button></div>
     ${addingProject ? nameForm("project", "Project name") : ""}
     <ul>
       ${projects
@@ -180,35 +214,28 @@ export function renderNav(): void {
       </li>`,
         )
         .join("")}
+      ${
+        canMap
+          ? `<li><div class="nav-row"><span class="nav-label">Maps without a project</span><button class="plus" data-new-map="" title="New map" aria-label="New map without a project">+</button></div>
+             ${addingTo === "" ? nameForm("map", "Map name") : ""}
+             <ul>${loose.map((m) => mapButton(m, m.folder ? `${m.folder} / ${m.name}` : m.name)).join("")}</ul></li>`
+          : ""
+      }
     </ul>
-    ${projects.length || addingProject ? "" : `<p class="muted small">No projects yet. Press + to create one.</p>`}
-    ${
-      canMap
-        ? `<div class="nav-head"><h2>Other maps</h2><button class="plus" data-new-map="" title="New map" aria-label="New map without a project">+</button></div>
-           ${addingTo === "" ? nameForm("map", "Map name") : ""}
-           <ul>${loose.map((m) => mapButton(m, m.folder ? `${m.folder} / ${m.name}` : m.name)).join("")}</ul>`
-        : ""
-    }
-    ${
-      canMap
-        ? `<div class="nav-head"><h2>Topics to explore</h2><button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
-           ${addingTopic ? nameForm("topic", "Topic name") : ""}
-           <ul>${allTopics()
-             .map(
-               (t) => `<li><button data-topic="${esc(t)}" class="${app.openMapPath === null && app.openTopic === t ? "on" : ""}"><span>${esc(t)}</span><span class="n">${itemsOf(t).length}</span></button></li>`,
-             )
-             .join("")}</ul>`
-        : ""
-    }
-    ${
-      canMap
-        ? `<div class="nav-head"><h2>Reviewing</h2><button class="plus" data-new-review title="Add papers to review" aria-label="Add papers to review">+</button></div>
-           <ul><li><button data-reviews class="${app.openMapPath === null && app.openReviews ? "on" : ""}"><span>Papers to review</span><span class="n">${toReview || ""}</span></button></li></ul>`
-        : ""
-    }
-    <div class="nav-head"><h2>Library</h2></div>
-    <ul><li><button data-all class="${!onMap && !filters.project ? "on" : ""}"><span>All papers</span><span class="n">${lib().total().toLocaleString()}</span></button></li>
-      <li><button data-calendar class="${app.openMapPath === null && app.calendarOpen ? "on" : ""}"><span>Calendar</span></button></li></ul>`;
+    ${projects.length || addingProject ? "" : `<p class="muted small">No projects yet. Press + to create one.</p>`}`;
+
+  $("dates-tabs").querySelectorAll<HTMLElement>("[data-go]").forEach((b) => {
+    b.hidden = !canMap;
+    b.setAttribute("aria-pressed", String(b.dataset.go === page));
+  });
+  $("library").classList.toggle("on-dates", dates);
+  const tab = (attr: string, on: boolean, name: IconName, label: string) => `<button ${attr} ${on ? 'aria-current="page"' : ""}>${icon(name)}${label}</button>`;
+  $("tabs").hidden = false;
+  $("tabs").innerHTML =
+    tab('data-go="today"', page === "today", "today", "Today") +
+    tab('data-go="library"', page === "library", "library", "Library") +
+    tab("data-projects", !elsewhere && !!filters.project, "project", "Projects") +
+    tab(`data-go="${datesPage}"`, dates, "reviews", "Reviews");
 
   const input = $("nav-tree").querySelector<HTMLInputElement>("form input");
   if (input && typed) input.value = typed;
@@ -216,7 +243,7 @@ export function renderNav(): void {
 
   // The heading over the list of papers.
   const mine = maps.filter((m) => filters.project && sameFolder(m.folder, filters.project));
-  $("project-title").textContent = filters.project ?? "All papers";
+  $("project-title").textContent = filters.project ?? "Library";
   $("project-maps").innerHTML =
     filters.project && canMap
       ? mine.map((m) => `<button class="small ghost map" data-map="${esc(m.path)}">${esc(m.name)}</button>`).join("") +

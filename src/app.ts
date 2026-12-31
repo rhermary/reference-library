@@ -25,6 +25,10 @@ export const app = {
   openReviews: false,
   showReviews: (_on: boolean) => {},
   addReviews: async (_files: File[], _saved?: () => Promise<void>): Promise<void> => {},
+  /** Whether the Today page is shown, how to show or leave it, and how to draw it again (set by today). */
+  openToday: false,
+  showToday: (_on: boolean) => {},
+  todayChanged: () => {},
   /** Draw the main sidebar again, and read the list of maps again (set by nav). */
   navChanged: () => {},
   mapsChanged: async (): Promise<void> => {},

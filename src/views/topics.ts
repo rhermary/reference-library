@@ -35,6 +35,7 @@ export function initTopics(): void {
 }
 
 function showTopic(topic: string | null): void {
+  app.showToday(false);
   app.showCalendar(false);
   if (app.openReviews) app.showReviews(false);
   const opened = topic !== app.openTopic;
@@ -51,10 +52,11 @@ function showTopic(topic: string | null): void {
 
 /** The waiting PDFs changed: draw what shows them again, if it is different. */
 function changed(): void {
-  const now = JSON.stringify(allTopics().map((t) => [t, itemsOf(t).length]));
+  const now = JSON.stringify(["", ...allTopics()].map((t) => [t, itemsOf(t).length]));
   if (now !== counts) {
     counts = now;
     app.navChanged();
+    app.todayChanged();
   }
   render();
 }
@@ -86,7 +88,7 @@ const button = (act: string, label: string, ghost = true) =>
   `<button type="button" class="small ${ghost ? "ghost" : ""}" data-act="${act}">${label}</button>`;
 
 function itemHtml(i: Item, n: number): string {
-  const inside = i.file.path.slice(`${scratchFolder()}/${i.topic}/`.length) || i.file.name;
+  const inside = i.file.path.slice(`${scratchFolder()}/${i.topic && `${i.topic}/`}`.length) || i.file.name;
   const known = i.match?.sure ? i.match.article : null;
   const busy = i.state === "working" || !i.file.path;
   return `<li data-item="${n}">
@@ -109,18 +111,23 @@ function render(): void {
   const topic = app.openTopic;
   if (topic === null || !online()) return;
   shown = itemsOf(topic);
-  const tag = topicTag(topic);
-  papers = lib().search({ tag, limit: LIMIT });
+  // Without a topic: the PDFs waiting to be added.
+  const tag = topic && topicTag(topic);
+  papers = tag ? lib().search({ tag, limit: LIMIT }) : [];
   const total = papers.length < LIMIT ? papers.length : lib().count({ tag });
   const html = `
-    <h2>${esc(topic)}</h2>
-    <p class="muted">Drop PDFs here to keep them in <code>${esc(scratchFolder())}/${esc(topic)}</code>. They only join your library when you add them.</p>
+    <h2>${esc(topic || "Inbox")}</h2>
+    <p class="muted">${
+      topic
+        ? `Drop PDFs here to keep them in <code>${esc(scratchFolder())}/${esc(topic)}</code>. They only join your library when you add them.`
+        : "PDFs waiting to be added to your library. Drop more anywhere in the app. To keep some on a subject for later, make a topic with + next to Inbox."
+    }</p>
     <div class="row wrap">
       <label class="small button ghost">Choose PDFs<input type="file" accept="application/pdf,.pdf" multiple hidden /></label>
-      ${shown.length > 1 ? button("find-all", "Find all their papers") : ""}
+      ${shown.length > 1 ? button("find-all", topic ? "Find all their papers" : "Go through them all") : ""}
     </div>
     ${lastDone && lastDone !== doneBefore ? `<p class="muted" role="status">${esc(lastDone)}</p>` : ""}
-    <h3>Kept here (${shown.length})</h3>
+    <h3>${topic ? "Kept here" : "Waiting"} (${shown.length})</h3>
     ${shown.length ? `<ul>${shown.map(itemHtml).join("")}</ul>` : `<p class="muted">No PDFs yet.</p>`}
     ${
       total

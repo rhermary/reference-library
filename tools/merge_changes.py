@@ -49,6 +49,11 @@ def ensure_schema(db: sqlite3.Connection) -> None:
         "CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, title TEXT, venue TEXT, year INTEGER, number TEXT, "
         "due TEXT, status TEXT, link TEXT, base TEXT, pdf INTEGER, added TEXT)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS reading(citekey TEXT, title TEXT, page INTEGER, pages INTEGER, opened TEXT, "
+        "PRIMARY KEY(citekey, title))"
+    )
+    db.execute("CREATE TABLE IF NOT EXISTS read_next(citekey TEXT, title TEXT, rank INTEGER, PRIMARY KEY(citekey, title))")
     db.execute("CREATE INDEX IF NOT EXISTS highlights_paper ON highlights(citekey, title)")
 
 
@@ -75,7 +80,7 @@ def with_renames(c: dict, renames: dict[tuple[str, str], str]) -> dict:
         return {**c, "article": now(c["article"])}
     if c["kind"] == "highlight":
         return {**c, "highlight": now(c["highlight"])}
-    if c["kind"] == "pdfs":
+    if c["kind"] in ("pdfs", "read-next"):
         return {**c, "items": [now(i) for i in c["items"]]}
     return now(c)
 
@@ -148,6 +153,17 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
         db.execute(f"INSERT OR REPLACE INTO reviews ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [r[k] for k in cols])
     elif kind == "review-delete":
         db.execute("DELETE FROM reviews WHERE id = ?", (c["id"],))
+    elif kind == "position":
+        db.execute(
+            "INSERT OR REPLACE INTO reading (citekey, title, page, pages, opened) VALUES (?, ?, ?, ?, ?)",
+            tuple(c[k] for k in ("citekey", "title", "page", "pages", "opened")),
+        )
+    elif kind == "read-next":
+        db.execute("DELETE FROM read_next")
+        db.executemany(
+            "INSERT OR IGNORE INTO read_next (citekey, title, rank) VALUES (?, ?, ?)",
+            [(p["citekey"], p["title"], i) for i, p in enumerate(c["items"])],
+        )
     elif kind == "project":
         db.execute("INSERT OR IGNORE INTO projects (name) VALUES (?)", (c["name"],))
     elif kind == "assign":

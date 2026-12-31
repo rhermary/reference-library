@@ -1,0 +1,14 @@
+// Line icons of the main navigation.
+
+const PATHS = {
+  today: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+  library: '<path d="M5 4v16M10 4v16M14 5l5 15"/>',
+  inbox: '<path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5"/>',
+  reviews: '<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',
+  project: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
+};
+
+export type IconName = keyof typeof PATHS;
+
+export const icon = (name: IconName): string =>
+  `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;

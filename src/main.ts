@@ -1,7 +1,7 @@
 import "./style.css";
 import { $, app, commit, esc, lib, online, readFile, showPanel } from "./app";
 import { initAuth, signIn, signOut } from "./auth";
-import { Library, SEP, splitList, type Article } from "./db";
+import { Library, SEP, TO_READ, splitList, type Article } from "./db";
 import { findVenue, toBibtex } from "./lookup";
 import { useFolderCache } from "./cache";
 import { useFolder } from "./drive";
@@ -17,8 +17,10 @@ import { closeDrawer, initNav, loadMaps } from "./views/nav";
 import { filters, initSidebar, renderSidebar } from "./views/sidebar";
 import { cleanPath, loadSettings, saveSettings } from "./settings";
 import { Store, type SyncState } from "./store";
+import { putFirst } from "./readnext";
 import { openAdd } from "./views/add";
 import { initReviews } from "./views/reviews";
+import { initToday, renderToday } from "./views/today";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
@@ -229,7 +231,8 @@ function openEditor(li: HTMLElement, a: Article) {
            ${a.pdf_source_detail ? `<p class="muted">${esc(a.pdf_source_detail)}</p>` : ""}`
         : ""
     }
-    <div class="row"><button class="small" data-act="save-edit">Save</button></div>`;
+    <div class="row"><button class="small" data-act="save-edit">Save</button>
+      <button class="small ghost" data-act="read-next">Read this next</button></div>`;
   box.hidden = false;
   expand(li, true);
 }
@@ -313,6 +316,12 @@ $("results").addEventListener("click", async (e) => {
   if (act === "edit") openEditor(li, a);
   if (act === "find-venue") await fillVenue(li, a);
   if (act === "save-edit") await saveEditor(li, a);
+  if (act === "read-next") {
+    if (a.read !== TO_READ) await commit({ kind: "status", citekey: a.citekey, title: a.title, read: TO_READ });
+    await putFirst(a);
+    rerender(li);
+    setStatus(`“${a.title}” is first in Read next.`);
+  }
   if (act === "bib") {
     await navigator.clipboard.writeText(
       toBibtex({ ...a, authors: splitList(a.authors), venue: a.venue ?? "", year: a.year ?? "", link: a.link ?? "" }),
@@ -354,11 +363,13 @@ initInbox();
 initTopics();
 initCalendar();
 initReviews();
+initToday();
 
 app.refresh = () => {
   refreshFilters();
   renderResults();
   renderCalendar();
+  renderToday();
   if (app.openReviews) app.showReviews(true);
 };
 
@@ -369,6 +380,7 @@ function showLibrary() {
   $("add-btn").hidden = false;
   $("organise-btn").hidden = !online();
   setStatus("");
+  app.showToday(true);
   app.refresh();
   void loadMaps();
   void refreshInbox();

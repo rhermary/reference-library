@@ -30,6 +30,8 @@ let observer: IntersectionObserver | null = null;
 /** Called after each page is drawn, so highlights can be painted on it. */
 export const hooks = {
   pageDrawn: (_page: HTMLElement, _n: number) => {},
+  /** Before the PDF on screen is taken away. */
+  closing: () => {},
   closed: () => {},
 };
 
@@ -116,6 +118,7 @@ function unload(): void {
 }
 
 export function closeViewer(): void {
+  if (doc) hooks.closing();
   opening++;
   unload();
   $("viewer-pages").innerHTML = "";
@@ -217,12 +220,33 @@ async function drawPage(div: HTMLElement, n: number) {
 }
 
 /** Scroll to a page, optionally to a vertical position on it (0–1). */
-export function goTo(page: number, y = 0): void {
+export function goTo(page: number, y = 0, behavior: ScrollBehavior = "smooth"): void {
   const div = $("viewer-pages").querySelector<HTMLElement>(`.page[data-page="${page}"]`);
   if (!div) return;
   const pages = $("viewer-pages");
   const top = pages.scrollTop + div.getBoundingClientRect().top - pages.getBoundingClientRect().top;
-  pages.scrollTo({ top: top + y * div.offsetHeight - 60, behavior: "smooth" });
+  pages.scrollTo({ top: top + y * div.offsetHeight - 60, behavior });
+}
+
+/** The page in the middle of the screen. */
+export function position(): { page: number; pages: number } | null {
+  if (!doc) return null;
+  const box = $("viewer-pages").getBoundingClientRect();
+  const middle = box.top + box.height / 2;
+  const divs = [...$("viewer-pages").querySelectorAll<HTMLElement>(".page")];
+  const div = divs.find((d) => d.getBoundingClientRect().bottom >= middle) ?? divs[divs.length - 1];
+  return div ? { page: Number(div.dataset.page), pages: doc.numPages } : null;
+}
+
+/** A small picture of a page that is drawn. */
+export function thumbnail(page: number): string | null {
+  const from = $("viewer-pages").querySelector<HTMLCanvasElement>(`.page[data-page="${page}"] canvas`);
+  if (!from?.width) return null;
+  const to = document.createElement("canvas");
+  to.width = 360;
+  to.height = Math.round((360 * from.height) / from.width);
+  to.getContext("2d")!.drawImage(from, 0, 0, to.width, to.height);
+  return to.toDataURL("image/jpeg", 0.8);
 }
 
 /** Zoom, keeping the point of the page under (x, y) where it is on screen. */

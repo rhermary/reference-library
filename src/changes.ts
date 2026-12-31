@@ -42,6 +42,7 @@ function replaceKey(c: Change): string | null {
     case "tags":
     case "details":
     case "pdfsource":
+    case "position":
       return JSON.stringify([c.kind, c.citekey, c.title]);
     case "assign":
       return JSON.stringify([c.kind, c.citekey, c.title, c.project]);
@@ -53,6 +54,8 @@ function replaceKey(c: Change): string | null {
       return JSON.stringify([c.kind, c.review.id]);
     case "review-delete":
       return JSON.stringify([c.kind, c.id]);
+    case "read-next":
+      return c.kind;
     case "highlight-edit":
       // An edit may set only the colour or only the comment.
       return JSON.stringify([c.kind, c.id, c.color !== undefined, c.comment !== undefined]);

@@ -27,12 +27,13 @@
     </nav>
     <div id="nav-backdrop"></div>
 
+    <nav id="tabs" aria-label="Main pages" hidden></nav>
+
     <header class="bar">
       <button class="nav-toggle ghost" aria-label="Show or hide the sidebar">☰</button>
       <h1><img class="icon" src="/icon.svg" alt="Reference Library" /></h1>
       <span id="sync" class="sync" hidden></span>
       <button id="save" hidden>Save<span class="wide"> now</span></button>
-      <button id="inbox-btn" class="ghost" hidden></button>
       <button id="add-btn" hidden>+ Add<span class="wide"> paper</span></button>
     </header>
 
@@ -78,6 +79,11 @@
           <ul id="results"></ul>
         </div>
         <aside id="sidebar" aria-label="Filters"></aside>
+        <div id="today"></div>
+        <div id="dates-tabs" role="group" aria-label="Reviews and dates">
+          <button data-go="reviews" class="small ghost">Papers to review</button>
+          <button data-go="calendar" class="small ghost">Calendar</button>
+        </div>
         <div id="topic"></div>
         <div id="calendar"></div>
         <div id="reviews"></div>

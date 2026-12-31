@@ -7,6 +7,7 @@
 // - The note and the list of highlights are in notepanel.ts.
 
 import { $, app, commit, esc, lib } from "./app";
+import { set } from "./cache";
 import { carryOver, copyId, readVersion, saveCopies, type Loaded, type VersionText } from "./carry";
 import type { Article, Highlight } from "./db";
 import { COLORS, NotePanel, type Shown } from "./notepanel";
@@ -46,6 +47,9 @@ let session = 0;
 export async function openPaper(a: Article, { at, bytes }: { at?: Shown; bytes?: Uint8Array } = {}): Promise<void> {
   if (paper) viewer.closeViewer();
   paper = a;
+  openedAt = Date.now();
+  jumped = !!at;
+  recorded = 0;
   const mine = ++session;
   versions = a.pdf_path || bytes ? [mainVersion(a)] : [];
   document.body.classList.toggle("panel-open", window.innerWidth > 900 || !a.pdf_path);
@@ -83,11 +87,51 @@ export async function openPaper(a: Article, { at, bytes }: { at?: Shown; bytes?:
 
 /** Put one of the paper's PDFs on screen. False if the user moved on before it was ready. */
 async function show(v: Version): Promise<boolean> {
+  remember();
   shown = v;
   hideToolbar();
   showVersions();
-  return viewer.openViewer(v.path, paper!.title);
+  if (!(await viewer.openViewer(v.path, paper!.title))) return false;
+  const left = isMain() ? lib().position(paper!.citekey, paper!.title) : undefined;
+  if (left && left.page > 1) viewer.goTo(left.page, 0, "instant");
+  return true;
 }
+
+// ---------- The page the paper was left at ----------
+
+/** A paper only looked at for a moment isn't being read. */
+const GLANCE = 30_000;
+let openedAt = 0;
+/** Opened at a highlight, not to continue reading. */
+let jumped = false;
+/** The page saved since the paper was opened. */
+let recorded = 0;
+
+export const thumbKey = (a: Article) => `thumb:${a.citekey}`;
+
+/** Pages are counted in the PDF that opens first. Papers to review are not in the library. */
+const isMain = () => !!paper && !paper.note_path && !!shown && shown.path === versions[0]?.path;
+
+function remember(): void {
+  const at = viewer.position();
+  if (!at || !isMain()) return;
+  const a = paper!;
+  const before = lib().position(a.citekey, a.title);
+  if (at.page === recorded) return;
+  if (Date.now() - openedAt < GLANCE && (jumped || at.page === (before?.page ?? 1))) return;
+  recorded = at.page;
+  const picture = viewer.thumbnail(at.page);
+  const saved = picture ? set(thumbKey(a), picture) : Promise.resolve();
+  void commit({ kind: "position", citekey: a.citekey, title: a.title, ...at, opened: new Date().toISOString() });
+  void saved.finally(() => app.todayChanged());
+}
+
+viewer.hooks.closing = remember;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") return;
+  remember();
+  void app.store?.save();
+});
 
 function showVersions() {
   const select = $<HTMLSelectElement>("viewer-version");
