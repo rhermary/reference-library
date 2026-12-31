@@ -147,6 +147,10 @@ body { padding-left: var(--nav); }
 #nav .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 #nav .on .n { color: inherit; }
 #nav .plus { flex: none; width: 2rem; height: 2rem; padding: 0; background: none; border: none; color: var(--accent); font-size: 1.15rem; line-height: 1; border-radius: 6px; }
+#nav .fold { flex: none; width: 1.5rem; }
+#nav button.fold { background: var(--chevron) no-repeat center / .7rem; }
+#nav button.fold:hover { background: var(--page) var(--chevron) no-repeat center / .7rem; }
+#nav button.fold[aria-expanded="false"] { transform: rotate(-90deg); }
 #nav form { margin: .2rem 0 .4rem; padding-left: .5rem; }
 #nav form input { min-width: 0; margin: 0; padding: .35rem .5rem; }
 .nav-foot { display: flex; gap: .3rem; padding: .5rem .6rem; border-top: 1px solid var(--line); }
@@ -701,7 +705,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .today-inbox { display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: var(--muted); }
 .page-head { display: flex; align-items: center; gap: .3rem; margin-bottom: .5rem; }
 .page-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
-.page-head label.button { flex: none; }
+.page-head :is(button, label.button) { flex: none; }
+/* Where the title and the buttons don't fit on one line, the title gets its own. */
+#today-note, .writing-note { container-type: inline-size; }
+@container (max-width: 560px) {
+  .page-head { flex-wrap: wrap; row-gap: .5rem; }
+  .page-head h3 { flex: 1 0 100%; }
+}
 #today-note .note-edit, #today-note .note-preview { height: 17rem; }
 #today-note p[role=status] { margin: .4rem 0 0; min-height: 1.2em; }
 .markdown input[type=checkbox] { width: auto; margin: 0 .4rem 0 0; }
@@ -794,8 +804,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   .writing-list { overflow: visible; }
   .writing:not(.reading) > section, .writing.reading > aside { display: none; }
   .writing-back { display: block; align-self: flex-start; margin-bottom: .5rem; }
-  .writing-note .page-head { flex-wrap: wrap; }
-  .writing-note .page-head h3 { flex: 1 0 100%; }
   .month button { aspect-ratio: auto; height: 2.5rem; }
 }
 @media (max-width: 600px) { .writing { --tall: calc(100dvh - 10rem - env(safe-area-inset-bottom)); } }
