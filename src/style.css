@@ -420,3 +420,20 @@ a.cite:hover { text-decoration: underline; }
 }
 /* Save only shows on a row that was changed. */
 .venue-row button:disabled { visibility: hidden; }
+
+/* A topic of _Scratch takes the place of the list of papers and its filters */
+#topic { display: none; min-width: 0; }
+#library.on-topic { grid-template-columns: minmax(0, 1fr); }
+#library.on-topic > .content, #library.on-topic > #sidebar { display: none; }
+#library.on-topic > #topic { display: block; }
+#topic h2 { margin: 0 0 .3rem; font-size: 1.3rem; overflow-wrap: anywhere; }
+#topic .row { align-items: center; margin: .6rem 0; }
+#topic ul { list-style: none; margin: .6rem 0; padding: 0; }
+#topic li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; margin-bottom: .5rem; }
+#topic li .row { margin: .5rem 0 0; }
+#topic li p { margin: .3rem 0 0; }
+#topic .title { padding: 0; border: none; background: none; color: inherit; text-align: left; overflow-wrap: anywhere; }
+#topic .meta { display: block; margin: .15rem 0 0; overflow-wrap: anywhere; }
+#topic .known { color: var(--accent); font-weight: 600; }
+select.move { width: auto; margin: 0; padding: .3rem .4rem; font-size: .85rem; }
+.file-name select.move { margin-left: auto; }

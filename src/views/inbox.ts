@@ -1,6 +1,7 @@
 // "PDFs to add": PDFs dropped on the app wait in PDFs/_Scratch while their paper is
 // looked up. Each one is then added as a new paper, or attached to the paper it
 // belongs to when that is already in the library. Nothing is added without a click.
+// The panel shows the PDFs directly in _Scratch, or those of one topic (views/topics.ts).
 
 import { $, app, closePanel, commit, esc, lib, online, openPanel, readFile, showPanel, today } from "../app";
 import { get, set } from "../cache";
@@ -14,8 +15,10 @@ import * as scratch from "../scratch";
 import { openAdd } from "./add";
 import { filters } from "./sidebar";
 
-interface Item {
+export interface Item {
   file: scratch.ScratchFile;
+  /** The folder of _Scratch it is in, "" for none. */
+  topic: string;
   /** waiting: not looked at yet; error: could not be read or stored. */
   state: "waiting" | "working" | "ready" | "error";
   message: string;
@@ -43,6 +46,18 @@ interface Remembered {
 const CACHE_KEY = "scratch:found";
 
 let items: Item[] = [];
+let topics: string[] = [];
+/** What the panel shows: the PDFs of a topic ("" for those in none), or only one of them. */
+let scope = "";
+let only: Item | null = null;
+const shown = (i: Item) => (only ? i === only : i.topic === scope);
+
+/** For the topic page and the sidebar. */
+export const inboxHooks = { changed: () => {} };
+export const itemsOf = (topic: string) => items.filter((i) => i.topic === topic);
+export const allTopics = () => topics;
+/** What the last action did. */
+export let lastDone = "";
 /** Files dealt with since the app opened: a listing asked for just before may still have them. */
 const gone = new Set<string>();
 let running = false;
@@ -55,17 +70,17 @@ const errorText = (err: unknown) => (err as Error).message;
 /** Whether PDFs are still being stored: closing the page now would lose them. */
 export const isUploading = () => uploading > 0;
 
-function newItem(file: scratch.ScratchFile): Item {
+function newItem(file: scratch.ScratchFile, topic = scratch.topicOf(file.path)): Item {
   return {
-    file, state: "waiting", message: "", page: null, candidates: null, chosen: null,
+    file, topic, state: "waiting", message: "", page: null, candidates: null, chosen: null,
     match: null, rejected: new Set(), current: null, identical: false, picking: false,
   };
 }
 
 // ---------- Getting PDFs in ----------
 
-/** Store dropped or chosen PDFs in _Scratch and show them. */
-export async function receive(files: File[]): Promise<void> {
+/** Store dropped or chosen PDFs in _Scratch, or in one of its topics, and show them. */
+export async function receive(files: File[], topic = ""): Promise<void> {
   if (!online()) {
     alert("PDFs can't be added when only a database file is open.");
     return;
@@ -75,7 +90,12 @@ export async function receive(files: File[]): Promise<void> {
     alert("Only PDF files can be added.");
     return;
   }
-  if (!dialog().open) {
+  if (topic) {
+    // The topic's page lists them, unless its PDFs are being gone through already.
+    if (!dialog().open) app.showTopic(topic);
+  } else if (!dialog().open) {
+    scope = "";
+    only = null;
     renderPanel();
     // Over the other panels, so a form being filled in is still there after.
     openPanel("inbox");
@@ -85,16 +105,16 @@ export async function receive(files: File[]): Promise<void> {
   // The files already waiting must be known first, or one dropped twice would show twice.
   await refreshInbox();
   for (const f of pdfs) {
-    const item = newItem({ id: "", name: f.name, path: "", webUrl: "", lastModified: "" });
+    const item = newItem({ id: "", name: f.name, path: "", webUrl: "", lastModified: "" }, topic);
     item.state = "working";
-    item.message = `Saving in ${scratch.scratchFolder()}…`;
+    item.message = `Saving in ${scratch.scratchFolder()}${topic ? `/${topic}` : ""}…`;
     items.unshift(item);
     renderAll();
     try {
       const bytes = await readFile(f);
       // Some sites answer with a web page instead of the PDF.
       if (!new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF")) throw new Error("this is not a PDF");
-      item.file = await scratch.addToScratch(f.name, bytes);
+      item.file = await scratch.addToScratch(f.name, bytes, topic);
       items = items.filter((i) => i === item || i.file.path !== item.file.path);
       gone.delete(item.file.path);
       renderAll();
@@ -113,14 +133,19 @@ export async function receive(files: File[]): Promise<void> {
 /** Read what is in _Scratch, keeping what is already known about each file. */
 export async function refreshInbox(): Promise<void> {
   if (!online()) return;
+  // PDFs stored or moved while the list is being read may be missing from it.
+  const before = new Set(items.map((i) => i.file.path));
   let files: scratch.ScratchFile[];
+  let folders: string[];
   try {
-    files = await scratch.listScratch();
+    [files, folders] = await Promise.all([scratch.listScratch(), scratch.listTopics()]);
   } catch {
     return; // keep the list we have
   }
+  topics = folders.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   const known = new Map(items.map((i) => [i.file.path, i]));
-  const unsaved = items.filter((i) => !i.file.path);
+  const listed = new Set(files.map((f) => f.path));
+  const unsaved = items.filter((i) => !i.file.path || (!before.has(i.file.path) && !listed.has(i.file.path)));
   items = [...unsaved, ...files.filter((f) => !gone.has(f.path)).sort((a, b) => b.lastModified.localeCompare(a.lastModified)).map((f) => {
     const old = known.get(f.path);
     return old && (old.file.lastModified === f.lastModified || old.state === "working") ? old : newItem(f);
@@ -153,9 +178,25 @@ async function run(): Promise<void> {
   if (running) return;
   running = true;
   try {
-    for (let item; dialog().open && (item = items.find((i) => i.state === "waiting" && i.file.path)); ) await identify(item);
+    for (let item; dialog().open && (item = items.find((i) => shown(i) && i.state === "waiting" && i.file.path)); ) await identify(item);
   } finally {
     running = false;
+  }
+}
+
+/** Show what is already known about the PDFs of a topic, without downloading any. */
+export async function recall(topic: string): Promise<void> {
+  for (const item of itemsOf(topic)) {
+    if (item.state !== "waiting" || item.page) continue;
+    const known = await remembered(item);
+    if (!known || item.state !== "waiting") continue;
+    item.page = known.page;
+    item.candidates = known.candidates;
+    item.chosen = known.chosen;
+    item.match = findInLibrary(known.page, item.file.name, known.chosen, item.rejected);
+    renderCounts();
+    // Searching the library takes a moment for each: let the page react in between.
+    await new Promise((done) => setTimeout(done));
   }
 }
 
@@ -232,7 +273,11 @@ async function finish(item: Item, message: string, title: string | null, action:
     const done = await action();
     gone.add(item.file.path);
     items = items.filter((i) => i !== item);
-    $("inbox-msg").textContent = done;
+    lastDone = done;
+    const msg = document.getElementById("inbox-msg");
+    if (msg) msg.textContent = done;
+    // Opened for this PDF only: back to the topic.
+    if (only === item) closePanel("inbox");
     app.refresh();
     app.redrawMap();
   } catch (err) {
@@ -245,9 +290,16 @@ async function finish(item: Item, message: string, title: string | null, action:
   if (title) await resettle(title);
 }
 
+/** Keep the paper listed under the topic its PDF was in. */
+async function keepTopic(item: Item, a: Article): Promise<void> {
+  const box = document.getElementById("inbox-tag") as HTMLInputElement | null;
+  if (item.topic && box?.checked !== false) await scratch.tagWithTopic(a, item.topic);
+}
+
 const attach = (item: Item, a: Article) =>
   finish(item, "Moving the PDF…", a.title, async () => {
     await scratch.fileAs(item.file, a, item.page!.source);
+    await keepTopic(item, a);
     return `Attached the PDF to ${a.citekey}.`;
   });
 
@@ -260,7 +312,9 @@ function addNew(item: Item): Promise<void> {
     const article = { citekey, title: c.title, authors: c.authors, venue: c.venue, year: c.year, link: c.link, pdf_link: c.pdfLink, tags: [], read };
     await commit({ kind: "add", article, date: today() });
     if (project) await commit({ kind: "assign", citekey, title: c.title, project, on: true });
-    await scratch.fileAs(item.file, lib().get(citekey, c.title)!, item.page!.source);
+    const added = lib().get(citekey, c.title)!;
+    await scratch.fileAs(item.file, added, item.page!.source);
+    await keepTopic(item, added);
     return `Added ${citekey}.`;
   });
 }
@@ -269,7 +323,7 @@ const easy = (item: Item) => (item.match ? attach(item, item.match.article) : ad
 
 /** Add everything that needs no decision. Items are checked again after each one, so two copies of a paper are not both added. */
 async function addAll(): Promise<void> {
-  const list = items.filter(isEasy);
+  const list = items.filter((i) => shown(i) && isEasy(i));
   for (const item of list) if (items.includes(item) && isEasy(item)) await easy(item);
 }
 
@@ -300,13 +354,14 @@ async function pick(item: Item, a: Article): Promise<void> {
   else renderAll();
 }
 
-async function remove(item: Item): Promise<void> {
+export async function remove(item: Item): Promise<void> {
   const where = drive.hasRecycleBin() ? "It goes to the OneDrive recycle bin." : "It is deleted from this computer.";
   // Nothing is lost when the library has the very same file.
   if (!item.identical && !confirm(`Delete ${item.file.name}? ${where}`)) return;
   await finish(item, "Deleting…", null, async () => {
     await drive.removeItem(item.file.id);
     const a = item.identical && item.match?.article;
+    if (a) await keepTopic(item, a);
     // The database may not have known about the PDF that is there.
     if (a && item.current && a.pdf_path !== item.current.path)
       await commit({ kind: "pdf", citekey: a.citekey, title: a.title, path: item.current.path, date: today() });
@@ -314,11 +369,57 @@ async function remove(item: Item): Promise<void> {
   });
 }
 
+/** Take a PDF that could not be stored off the list. */
+export function dismiss(item: Item): void {
+  items = items.filter((i) => i !== item);
+  renderAll();
+}
+
 async function preview(item: Item): Promise<void> {
   const viewer = await import("../viewer");
+  const again = only;
+  const topic = scope;
   showPanel(null);
-  await viewer.previewPdf(item.file.path, item.file.name, () => void openInbox());
+  await viewer.previewPdf(item.file.path, item.file.name, () => void openInbox(topic, again));
 }
+
+/** Put a waiting PDF in another topic, or in none (""). */
+export async function moveTo(item: Item, topic: string): Promise<void> {
+  if (topic === item.topic || item.state === "working") return;
+  const before = item.state;
+  step(item, "Moving…");
+  try {
+    const from = item.file.path;
+    item.file = await scratch.moveToTopic(item.file, topic);
+    item.topic = topic;
+    gone.add(from);
+    gone.delete(item.file.path);
+    item.state = before;
+    item.message = "";
+    lastDone = `Moved ${item.file.name} to ${topic || scratch.scratchFolder()}.`;
+    await remember(item);
+  } catch (err) {
+    item.state = before;
+    item.message = `Not moved: ${errorText(err)}`;
+  }
+  renderAll();
+}
+
+/** Create a topic. Returns its name as a folder. */
+export async function addTopic(name: string): Promise<string> {
+  const typed = await scratch.createTopic(name);
+  await refreshInbox();
+  const topic = topics.find((t) => t.toLowerCase() === typed.toLowerCase());
+  if (!topic) topics.push(typed);
+  return topic ?? typed;
+}
+
+/** Choices for moving a PDF. */
+export const topicSelect = (item: Item) =>
+  `<select class="small move" data-move aria-label="Move to a topic"><option value="${esc(item.topic)}" selected>Move to…</option>${["", ...topics]
+    .filter((t) => t !== item.topic)
+    .map((t) => `<option value="${esc(t)}">${t ? esc(t) : "No topic"}</option>`)
+    .join("")}</select>`;
 
 async function onClick(e: Event): Promise<void> {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
@@ -332,17 +433,17 @@ async function onClick(e: Event): Promise<void> {
     case "both":
       return finish(item, "Moving the PDF…", a!.title, async () => {
         await scratch.keepBoth(item.file, a!, item.current!, item.page!.source);
+        await keepTopic(item, a!);
         return `Kept both PDFs of ${a!.citekey}.`;
       });
     case "replace":
       return finish(item, "Moving the PDFs…", a!.title, async () => {
         await scratch.replaceCurrent(item.file, a!, item.current!, item.page!.source);
+        await keepTopic(item, a!);
         return `${a!.citekey} now uses the new PDF. The previous one is kept next to it.`;
       });
     case "remove": return remove(item);
-    case "dismiss":
-      items = items.filter((i) => i !== item);
-      return renderAll();
+    case "dismiss": return dismiss(item);
     case "preview": return preview(item);
     case "edit": return edit(item, item.chosen);
     case "manual": return edit(item, null);
@@ -385,7 +486,7 @@ async function reconsider(item: Item): Promise<void> {
 
 // ---------- Display ----------
 
-const paperMeta = (p: { authors: string[] | string | null; venue: string | null; year: number | null }, citekey = "") => {
+export const paperMeta = (p: { authors: string[] | string | null; venue: string | null; year: number | null }, citekey = "") => {
   const authors = Array.isArray(p.authors) ? p.authors : (p.authors ?? "").split(/,\s*/);
   return `<span class="meta">${esc(authors.slice(0, 3).join(", "))}${authors.length > 3 ? " et al." : ""} · ${esc(shortVenue(p.venue))} ${p.year ?? ""}${
     citekey ? ` · <code>${esc(citekey)}</code>` : ""
@@ -468,7 +569,7 @@ function bodyHtml(item: Item): string {
 }
 
 function itemHtml(item: Item): string {
-  return `<div class="file-name"><code>${esc(item.file.name)}</code>${item.file.path ? `<button type="button" class="link" data-act="preview">Open</button>` : ""}</div>${bodyHtml(item)}`;
+  return `<div class="file-name"><code>${esc(item.file.name)}</code>${item.file.path ? `<button type="button" class="link" data-act="preview">Open</button>${topics.length && item.state !== "working" ? topicSelect(item) : ""}` : ""}</div>${bodyHtml(item)}`;
 }
 
 /** Draw one item again, so a search being typed in another one is kept. */
@@ -479,12 +580,14 @@ function render(item: Item): void {
 }
 
 function renderCounts(): void {
-  const n = items.filter((i) => i.file.path).length;
+  // PDFs in a topic are kept, not waiting to be dealt with: the sidebar counts those.
+  const n = itemsOf("").filter((i) => i.file.path).length;
   $("inbox-btn").hidden = !n;
   $("inbox-btn").innerHTML = `${n}<span class="wide"> PDF${n === 1 ? "" : "s"}</span> to add`;
+  inboxHooks.changed();
   const all = document.getElementById("inbox-all") as HTMLButtonElement | null;
   if (!all) return;
-  const ready = items.filter(isEasy).length;
+  const ready = items.filter((i) => shown(i) && isEasy(i)).length;
   all.hidden = ready < 2;
   all.textContent = `Add all ${ready} that were found`;
 }
@@ -492,8 +595,8 @@ function renderCounts(): void {
 function renderAll(): void {
   const list = document.getElementById("inbox-list");
   if (list) {
-    list.innerHTML = items.map((i, n) => `<li data-item="${n}">${itemHtml(i)}</li>`).join("");
-    $("inbox-empty").hidden = items.length > 0;
+    list.innerHTML = items.map((i, n) => (shown(i) ? `<li data-item="${n}">${itemHtml(i)}</li>` : "")).join("");
+    $("inbox-empty").hidden = items.some(shown);
   }
   renderCounts();
 }
@@ -501,8 +604,12 @@ function renderAll(): void {
 /** Build the panel once per opening, so the status and project chosen for new papers are kept while working. */
 function renderPanel(): void {
   $("inbox").innerHTML = `
-    <h2>PDFs to add</h2>
-    <p class="muted">Drop PDFs anywhere in the app. They wait in <code>${esc(scratch.scratchFolder())}</code> until you add them, so you can also close this and do it later.</p>
+    <h2>${scope ? `PDFs in “${esc(scope)}”` : "PDFs to add"}</h2>
+    <p class="muted">${
+      scope
+        ? `Add the ones you want in your library. The others stay in <code>${esc(scratch.scratchFolder())}/${esc(scope)}</code>.`
+        : `Drop PDFs anywhere in the app. They wait in <code>${esc(scratch.scratchFolder())}</code> until you add them, so you can also close this and do it later.`
+    }</p>
     <div class="row wrap inbox-tools">
       <label class="small button ghost">Choose PDFs<input id="inbox-files" type="file" accept="application/pdf,.pdf" multiple hidden /></label>
       <label>New papers are <select id="inbox-status">${lib()
@@ -513,6 +620,7 @@ function renderPanel(): void {
         .projects()
         .map((p) => `<option ${p.name === filters.project ? "selected" : ""}>${esc(p.name)}</option>`)
         .join("")}</select></label>
+      ${scope ? `<label class="check"><input id="inbox-tag" type="checkbox" checked /> Tag them “${esc(scratch.topicTag(scope))}”, so they stay listed in the topic</label>` : ""}
     </div>
     <button type="button" id="inbox-all" hidden></button>
     <p id="inbox-msg" class="muted" role="status"></p>
@@ -525,11 +633,14 @@ function renderPanel(): void {
     const input = e.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = "";
-    if (files.length) void receive(files);
+    if (files.length) void receive(files, scope);
   };
 }
 
-export async function openInbox(): Promise<void> {
+/** Go through the PDFs of a topic ("" for those in none), or only one of them. */
+export async function openInbox(topic = "", item: Item | null = null): Promise<void> {
+  scope = topic;
+  only = item;
   renderPanel();
   showPanel("inbox");
   renderAll();
@@ -558,8 +669,17 @@ const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
 /** A file field takes dropped files itself. */
 const isFileField = (e: DragEvent) => e.target instanceof HTMLInputElement && e.target.type === "file";
 
-function showHint(on: boolean): void {
+/** Where a dropped PDF goes: the topic under the pointer, else the one being shown. */
+function topicAt(e: DragEvent): string {
+  if (dialog().open) return scope;
+  const over = (e.target as Element | null)?.closest?.<HTMLElement>("[data-topic]");
+  if (over) return over.dataset.topic!;
+  return app.openMapPath === null && $("viewer").hidden ? app.openTopic ?? "" : "";
+}
+
+function showHint(on: boolean, topic = ""): void {
   const hint = $("drop-hint");
+  if (on) $("drop-text").textContent = topic ? `Drop PDFs to keep them in “${topic}”` : "Drop PDFs to add them to your library";
   if (on === !hint.hidden) return;
   hint.hidden = !on;
   // Popovers are drawn above open dialogs.
@@ -572,6 +692,11 @@ export function initInbox(): void {
   $("inbox").addEventListener("input", (e) => {
     if ((e.target as HTMLElement).matches("[data-search]")) onSearch(e.target as HTMLInputElement);
   });
+  $("inbox").addEventListener("change", (e) => {
+    const select = e.target as HTMLSelectElement;
+    if (!select.matches("[data-move]")) return;
+    void moveTo(items[Number(select.closest<HTMLElement>("li[data-item]")!.dataset.item)], select.value);
+  });
   $("inbox-btn").onclick = () => void openInbox();
 
   // Capturing, so the note editor doesn't insert the file as text.
@@ -583,7 +708,7 @@ export function initInbox(): void {
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer!.dropEffect = online() ? "copy" : "none";
-      if (online()) showHint(true);
+      if (online()) showHint(true, topicAt(e));
       // dragover repeats while the file is over the page; dragleave is unreliable.
       window.clearTimeout(hide);
       hide = window.setTimeout(() => showHint(false), 300);
@@ -602,7 +727,7 @@ export function initInbox(): void {
       // Dropped while filling in a paper's details: it is that paper's PDF.
       const field = document.querySelector<HTMLInputElement>("dialog[open] #add-save input[name=pdf]");
       if (field && files.length === 1) field.files = e.dataTransfer!.files;
-      else void receive(files);
+      else void receive(files, topicAt(e));
     },
     true,
   );

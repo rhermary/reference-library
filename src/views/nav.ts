@@ -1,8 +1,9 @@
 // Main sidebar: projects first, each with its mind maps under it, then the maps
-// that belong to no project, and the tools and settings at the bottom.
+// that belong to no project, the topics of _Scratch, and the tools and settings at the bottom.
 
 import { $, app, commit, esc, lib, online } from "../app";
 import { listMaps, mapPath, sameFolder, type MapFile } from "../mapfiles";
+import { addTopic, allTopics, itemsOf } from "./inbox";
 import { filters, setProject } from "./sidebar";
 
 const HIDDEN_KEY = "reference-library:nav-hidden";
@@ -12,6 +13,7 @@ let maps: MapFile[] = [];
 /** The project whose "new map" field is open, "" for a map without project. */
 let addingTo: string | null = null;
 let addingProject = false;
+let addingTopic = false;
 
 export function initNav(): void {
   document.body.classList.toggle("nav-hidden", localStorage.getItem(HIDDEN_KEY) === "1");
@@ -51,9 +53,24 @@ export async function loadMaps(): Promise<void> {
 }
 
 function onClick(e: Event) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-project], [data-map], [data-new-map], [data-new-project], [data-all], [data-topic], [data-new-topic]");
   if (!el) return;
-  const { project, map, newMap } = el.dataset;
+  const { project, map, newMap, topic } = el.dataset;
+  if (el.dataset.newTopic !== undefined) {
+    addingTopic = !addingTopic;
+    addingProject = false;
+    addingTo = null;
+    renderNav();
+    $("nav").querySelector<HTMLInputElement>("form input")?.focus();
+    return;
+  }
+  addingTopic = false;
+  if (topic !== undefined) {
+    void app.closeMap();
+    closeDrawer();
+    app.showTopic(topic);
+    return;
+  }
   if (map !== undefined) {
     void openMap(map);
   } else if (newMap !== undefined) {
@@ -71,6 +88,7 @@ function onClick(e: Event) {
   } else {
     void app.closeMap();
     closeDrawer();
+    app.showTopic(null);
     setProject(project ?? null);
     window.scrollTo({ top: 0 });
   }
@@ -79,11 +97,23 @@ function onClick(e: Event) {
 async function onSubmit(form: HTMLFormElement) {
   const name = form.querySelector("input")!.value.trim();
   if (!name) return;
-  if (form.dataset.form === "project") {
+  if (form.dataset.form === "topic") {
+    addingTopic = false;
+    try {
+      const topic = await addTopic(name);
+      void app.closeMap();
+      closeDrawer();
+      app.showTopic(topic);
+    } catch (err) {
+      alert(`The topic wasn't created: ${(err as Error).message}`);
+      renderNav();
+    }
+  } else if (form.dataset.form === "project") {
     addingProject = false;
     await commit({ kind: "project", name });
     void app.closeMap();
     closeDrawer();
+    app.showTopic(null);
     setProject(name);
   } else {
     const project = addingTo;
@@ -107,7 +137,8 @@ const nameForm = (kind: string, placeholder: string) =>
 export function renderNav(): void {
   if ($("library").hidden) return;
   const projects = lib().projects();
-  const onMap = app.openMapPath !== null;
+  /** Something else than the list of papers is shown. */
+  const onMap = app.openMapPath !== null || app.openTopic !== null;
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
   // Keep a name being typed when the sidebar is drawn again.
@@ -137,6 +168,17 @@ export function renderNav(): void {
         ? `<div class="nav-head"><h2>Other maps</h2><button class="plus" data-new-map="" title="New map" aria-label="New map without a project">+</button></div>
            ${addingTo === "" ? nameForm("map", "Map name") : ""}
            <ul>${loose.map((m) => mapButton(m, m.folder ? `${m.folder} / ${m.name}` : m.name)).join("")}</ul>`
+        : ""
+    }
+    ${
+      canMap
+        ? `<div class="nav-head"><h2>Topics to explore</h2><button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
+           ${addingTopic ? nameForm("topic", "Topic name") : ""}
+           <ul>${allTopics()
+             .map(
+               (t) => `<li><button data-topic="${esc(t)}" class="${app.openMapPath === null && app.openTopic === t ? "on" : ""}"><span>${esc(t)}</span><span class="n">${itemsOf(t).length}</span></button></li>`,
+             )
+             .join("")}</ul>`
         : ""
     }
     <div class="nav-head"><h2>Library</h2></div>

@@ -8,7 +8,7 @@ import { get, set } from "../cache";
 import { whichPaper } from "../identify";
 import { queryFromFileName } from "../lookup";
 import { pdfPathFor } from "../pdf";
-import { scratchFolder } from "../scratch";
+import { scratchFolder, topicOf } from "../scratch";
 import { openAdd } from "./add";
 import { openInbox } from "./inbox";
 
@@ -84,6 +84,8 @@ export async function openOrganise(): Promise<void> {
   const known: { citekey: string; title: string; path: string }[] = [];
   let extra = 0;
   let waiting = 0;
+  /** PDFs kept in a topic of _Scratch stay there, whatever their name. */
+  const inTopics = new Set<string>();
   const copies: { file: drive.FileEntry; key: string }[] = [];
   const clashing: { file: drive.FileEntry; papers: Article[] }[] = [];
   const found = new Set<string>();
@@ -101,6 +103,10 @@ export async function openOrganise(): Promise<void> {
   };
 
   for (const file of files) {
+    if (file.path.startsWith(`${scratchFolder()}/`) && topicOf(file.path)) {
+      inTopics.add(file.path);
+      continue;
+    }
     // "(moving)": left by a run that was interrupted halfway through a swap.
     const base = file.name.replace(/\.pdf$/i, "").replace(MOVING, "").toLowerCase();
     // Extra copies filed by tools/organise_pdfs.py: <citekey>.<source>[.n].pdf
@@ -119,7 +125,7 @@ export async function openOrganise(): Promise<void> {
 
   // A paper that lost its PDF to the paper it really belongs to has none until its own is found.
   for (const a of new Set(clashing.flatMap((c) => c.papers))) {
-    if (a.pdf_path && !found.has(a.citekey) && !unmatched.some((f) => f.path === a.pdf_path)) {
+    if (a.pdf_path && !found.has(a.citekey) && !inTopics.has(a.pdf_path) && !unmatched.some((f) => f.path === a.pdf_path)) {
       known.push({ citekey: a.citekey, title: a.title, path: "" });
     }
   }
@@ -131,16 +137,16 @@ export async function openOrganise(): Promise<void> {
   }
   // One change for all of them: tens of thousands of PDFs must not mean tens of thousands of saves.
   if (known.length) await commit({ kind: "pdfs", items: known, date: today() });
-  render(files.length, inPlace, extra, waiting);
+  render(files.length, inPlace, extra, waiting, inTopics.size);
 }
 
-function render(total: number, inPlace: number, extra: number, waiting: number) {
+function render(total: number, inPlace: number, extra: number, waiting: number, inTopics: number) {
   const el = $("organise");
   el.innerHTML = `
     <h2>Organise PDFs</h2>
     <p class="muted">${total} PDFs found: ${inPlace} already in place, ${planned.length} to move, ${unmatched.length} not matched${
       extra ? `, ${extra} extra copies (e.g. an arXiv version next to the official one)` : ""
-    }.</p>
+    }${inTopics ? `, ${inTopics} left in their topic in ${esc(scratchFolder())}` : ""}.</p>
     ${
       waiting
         ? `<p>${waiting} waiting in <code>${esc(scratchFolder())}</code>. <button class="ghost small" id="org-inbox">Find their papers</button></p>`
