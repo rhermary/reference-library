@@ -26,6 +26,7 @@ import { initProject } from "./views/project";
 import { initWriting, refreshPages } from "./views/writing";
 import { initSearch } from "./views/search";
 import { initTabs, restoreTabs } from "./tabs";
+import * as suggestions from "./suggestions";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
@@ -400,6 +401,7 @@ function showLibrary() {
   app.refresh();
   void restoreTabs().then(loadMaps);
   void refreshInbox();
+  if (online()) void suggestions.start(app.settings.dbPath);
   if (online())
     void syncNotes()
       .then(() => app.refresh())
@@ -482,8 +484,13 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && app.store?.unsavedCount) void app.store.save();
   // OneDrive could not be reached when the app was opened: try again.
   if (document.visibilityState === "visible") void app.store?.check();
+  // Bring in what another device did, and save what is only here.
+  if (app.store) void suggestions.sync();
 });
-window.addEventListener("online", () => void app.store?.check());
+window.addEventListener("online", () => {
+  void app.store?.check();
+  if (app.store) void suggestions.sync();
+});
 
 // ---------- Start ----------
 

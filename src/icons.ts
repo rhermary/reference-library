@@ -3,7 +3,7 @@
 const PATHS = {
   today: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
   library: '<path d="M5 4v16M10 4v16M14 5l5 15"/>',
-  inbox: '<path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5"/>',
+  inbox: '<path d="M9.5 3.5l10 2.6-3.2 12.2M4 7.5h9.5v13H4zM7 11.5h3.5M7 15h3.5"/>',
   reviews: '<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',
   dailies: '<path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4M9 15h6"/>',
   notes: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>',

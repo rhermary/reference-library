@@ -6,6 +6,7 @@ import { $, app, esc, lib, online } from "../app";
 import type { Article } from "../db";
 import { fillPicture, pictureOf } from "../pagepictures";
 import { topicTag } from "../scratch";
+import { initSuggestions, questionHtml, questionOf, suggestionsHtml } from "./suggestions";
 import { addTopic, allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, titleOf, topicSelect, openItem, type Item } from "./inbox";
 
 /** Papers of the library to list; the rest are a search away. */
@@ -33,7 +34,7 @@ export function initTopics(): void {
     if (el instanceof HTMLInputElement && el.type === "file") {
       const files = [...(el.files ?? [])];
       el.value = "";
-      if (files.length) void receive(files, app.openTopic ?? "");
+      if (files.length) void receive(files, questionOf(app.openTopic) === null ? app.openTopic ?? "" : "");
     } else if (el instanceof HTMLSelectElement) {
       const item = itemAt(el);
       menu = null;
@@ -54,6 +55,7 @@ export function initTopics(): void {
     if (menu && !(e.target as Element).closest?.(".tile-menu, [data-act=menu]")) closeMenus();
   });
   initDragging();
+  initSuggestions(render);
 }
 
 function closeMenus(): void {
@@ -181,12 +183,19 @@ async function onClick(e: Event): Promise<void> {
 const button = (act: string, label: string, ghost = true) =>
   `<button type="button" class="small ${ghost ? "ghost" : ""}" data-act="${act}">${label}</button>`;
 
-const FOLDER = `<svg class="folder" aria-hidden="true" viewBox="0 0 64 52"><path class="back" d="M4 8a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v30H4z"/><path d="M4 18a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v26a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/></svg>`;
+/** Loose papers, for a topic. The cards of suggestions are the ones that look like folders. */
+const PAPERS = `<svg class="papers" aria-hidden="true" viewBox="0 0 84 84">${[
+  ["rotate(-11 42 46)", ""],
+  ["rotate(8 42 46)", ""],
+  ["rotate(-2 42 46)", '<path class="heading" d="M27 25h20"/><path d="M27 32h30M27 37h30M27 42h24M27 50h30M27 55h30M27 60h17"/>'],
+]
+  .map(([turn, lines]) => `<g transform="${turn}"><rect x="20" y="15" width="44" height="58" rx="2"/>${lines}</g>`)
+  .join("")}</svg>`;
 
 function folderHtml(topic: string): string {
   const n = itemsOf(topic).length;
   return `<li class="tile"><button type="button" class="tile-open" data-topic="${esc(topic)}" title="${esc(topic)}">
-    <span class="tile-picture">${FOLDER}</span><span class="title">${esc(topic)}</span><span class="meta">${n} PDF${n === 1 ? "" : "s"}</span></button></li>`;
+    <span class="tile-picture">${PAPERS}</span><span class="title">${esc(topic)}</span><span class="meta">${n} PDF${n === 1 ? "" : "s"}</span></button></li>`;
 }
 
 function itemHtml(i: Item, n: number): string {
@@ -226,9 +235,11 @@ function render(): void {
   papers = found.papers;
   const { total } = found;
   const folders = topic ? [] : allTopics();
-  const html = `
+  const question = questionOf(topic);
+  const html = question !== null ? questionHtml(question) : `
     ${topic ? `<button type="button" class="small ghost" data-topic="">‹ Scratch</button>` : ""}
-    <div class="topic-head"><h2>${esc(topic || "Scratch")}</h2>
+    ${topic ? "" : `<h2>Scratch</h2>${suggestionsHtml()}`}
+    <div class="topic-head">${topic ? `<h2>${esc(topic)}</h2>` : "<h3>PDFs</h3>"}
       ${topic ? "" : button("folder", "+ Folder")}
       <label class="small button ghost">Choose PDFs<input type="file" accept="application/pdf,.pdf" multiple hidden /></label>
       ${shown.length > 1 ? button("find-all", topic ? "Find all their papers" : "Go through the loose PDFs") : ""}

@@ -12,9 +12,9 @@ import { openInbox, receive } from "./inbox";
 
 let candidates: Candidate[] = [];
 
-/** A PDF waiting in _Scratch that the paper is for; the caller files it once the paper is added. */
+/** What the paper is added for: a PDF waiting in _Scratch, which the caller files once it is added, or a suggestion. */
 interface Waiting {
-  pdfName: string;
+  pdfName?: string;
   /** Skip the search: these are the details. */
   candidate?: Candidate;
 }
@@ -127,7 +127,7 @@ function renderForm(c: Candidate, onDone?: (a: Article) => void) {
         .map((s) => `<option value="${s.read}" ${s.read === -1 ? "selected" : ""}>${esc(s.meaning)}</option>`)
         .join("")}</select></label>
       ${
-        waiting
+        waiting?.pdfName
           ? `<p class="muted">PDF: <code>${esc(waiting.pdfName)}</code></p><p class="muted" id="add-path"></p>`
           : online()
           ? `<label class="file">PDF (optional)<input name="pdf" type="file" accept="application/pdf" /></label>

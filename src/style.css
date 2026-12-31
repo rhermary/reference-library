@@ -949,9 +949,9 @@ img.drawing { cursor: pointer; }
 #topic .tile-open { display: block; width: 100%; padding: 0; border: none; background: none; color: inherit; font-weight: 400; }
 #topic .tile-picture { display: flex; align-items: flex-end; justify-content: center; height: 9.5rem; margin-bottom: .5rem; }
 #topic .tile-picture img { max-width: 100%; max-height: 100%; min-width: 6.4rem; min-height: 8rem; border: 1px solid var(--line); border-radius: 3px; background: white; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
-#topic .folder { width: 7.2rem; margin-bottom: .8rem; }
-#topic .folder path { fill: color-mix(in srgb, var(--accent) 62%, var(--surface)); }
-#topic .folder .back { fill: color-mix(in srgb, var(--accent) 88%, var(--surface)); }
+#suggestions .folder { width: 7.2rem; margin-bottom: .8rem; }
+#suggestions .folder path { fill: color-mix(in srgb, var(--accent) 62%, var(--surface)); }
+#suggestions .folder .back { fill: color-mix(in srgb, var(--accent) 88%, var(--surface)); }
 #topic .tile .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: .88rem; line-height: 1.3; text-align: center; }
 #topic .tile .meta { font-size: .78rem; }
 #topic .tile .problem { color: var(--text); font-weight: 600; }
@@ -1039,3 +1039,31 @@ img.drawing { cursor: pointer; }
 }
 /* Looking at a PDF of Scratch isn't a tab: it covers them until it is closed. */
 #viewer.preview { inset: 0; z-index: 22; }
+
+/* Suggestions: a card per question on the Scratch page, and the page of a question */
+#suggestions { margin: .6rem 0 1.2rem; padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
+#suggestions h3, #topic .topic-head h3 { margin: 0; }
+#topic .topic-head h3 { flex: 1 1 auto; }
+#topic .papers { width: 9.4rem; }
+#topic .papers rect { fill: var(--surface); stroke: var(--control); stroke-width: .8; }
+#topic .papers path { fill: none; stroke: var(--muted); stroke-width: 1.4; opacity: .55; }
+#topic .papers .heading { stroke: var(--accent); stroke-width: 2.4; opacity: 1; }
+#suggestions .day { width: 6.4rem; margin-bottom: .6rem; }
+/* The two blues of the folders next to it. */
+#suggestions .leaf { fill: var(--surface); stroke: color-mix(in srgb, var(--accent) 62%, var(--surface)); stroke-width: 1.5; }
+#suggestions .band { fill: color-mix(in srgb, var(--accent) 88%, var(--surface)); }
+#suggestions .rings { fill: none; stroke: color-mix(in srgb, var(--accent) 62%, var(--surface)); stroke-width: 2.5; stroke-linecap: round; }
+#suggestions .day text { text-anchor: middle; font-weight: 700; }
+#suggestions .month { fill: var(--on-accent); font-size: 9px; }
+#suggestions .number { fill: var(--text); font-size: 23px; }
+#suggestions .folder .sheet { fill: var(--surface); stroke: var(--line); }
+#suggestions .folder .lines { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+#suggestions .add-list { position: relative; cursor: pointer; }
+#suggestions .add-list input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#suggestions .add-list:focus-within .plus-card { outline: 3px solid var(--accent); outline-offset: 2px; }
+#suggestions .plus-card { display: grid; place-items: center; width: 7.2rem; height: 5.6rem; margin-bottom: .8rem; border: 2px dashed var(--control); border-radius: 8px; color: var(--accent); font-size: 2rem; }
+#question li .title { font-weight: 600; }
+#question li .row a { color: var(--accent); font-size: .9rem; }
+#question label select { width: auto; margin: 0; }
+#suggestions .tile-picture { height: 6.8rem; }
+#suggestions .add-list { margin: 0; }
