@@ -23,7 +23,7 @@ interface Planned {
 
 const MOVING = / \(moving\)$/;
 /** On OneDrive: file id -> title of the paper it was found to be, so that clashing PDFs are read only once. */
-const CHECKED_KEY = "organise:checked";
+const CHECKED_KEY = "organise:checked:2";
 
 /** Decide which paper each PDF with an ambiguous name is by reading its first page. */
 async function settleClashes(
@@ -41,8 +41,15 @@ async function settleClashes(
       $("org-msg").textContent = `Reading ${clashing.length} PDFs whose name could be one of several papers: ${++done} / ${clashing.length}…`;
       let paper = papers.find((a) => a.title === checked[file.id]);
       if (!paper) {
-        paper = await drive.downloadById(file.id).then((bytes) => whichPaper(bytes, papers)).catch(() => undefined);
-        if (paper) checked[file.id] = paper.title;
+        const fits = await drive.downloadById(file.id).then((bytes) => whichPaper(bytes, papers)).catch(() => []);
+        if (fits.length === 1) {
+          paper = fits[0];
+          checked[file.id] = paper.title;
+        } else {
+          // The same title and authors twice: the venue folder it is in decides.
+          const inFolder = fits.filter((a) => file.path.startsWith(`${pdfPathFor(a).split("/").slice(0, -2).join("/")}/`));
+          if (inFolder.length === 1) paper = inFolder[0];
+        }
       }
       // Page 1 doesn't say: leave a PDF that is in some paper's place there, and ask about the others.
       paper ??= papers.find((a) => pdfPathFor(a) === file.path);

@@ -115,12 +115,29 @@ function onPage(page: PageOne, title: string): boolean {
   return t === normTitle(page.title) || (t.length >= MIN_TITLE && page.head.includes(t) && !partOfLongerTitle(page, t));
 }
 
-/** Which of these papers the PDF is, by the title on page 1; undefined when it doesn't say. */
-export async function whichPaper(bytes: Uint8Array, papers: Article[]): Promise<Article | undefined> {
+/**
+ * Which of these papers the PDF is, by the title on page 1, then by the authors when
+ * papers have the same title (e.g. a workshop and a conference version). Several when
+ * page 1 fits them equally well, none when it doesn't say.
+ */
+export async function whichPaper(bytes: Uint8Array, papers: Article[]): Promise<Article[]> {
   const page = await readPageOne(bytes);
   const titles = (a: Article) => normTitle(a.title);
   const shown = papers.filter((a) => titles(a) && (titles(a) === normTitle(page.title) || page.head.includes(titles(a))));
-  return shown.sort((a, b) => titles(b).length - titles(a).length)[0];
+  const longest = Math.max(...shown.map((a) => titles(a).length));
+  const best = shown.filter((a) => titles(a).length === longest);
+  if (best.length < 2) return best;
+  // All of a paper's authors are on its page 1. If that holds for two papers, the one with more
+  // authors is right: the other's are only some of the names.
+  const fit = best.map((a) => {
+    const names = splitList(a.authors).map(normTitle).filter(Boolean);
+    const found = names.filter((n) => page.text.includes(n)).length;
+    return { a, share: found / (names.length || 1), found };
+  });
+  const share = Math.max(...fit.map((f) => f.share));
+  const top = fit.filter((f) => f.share === share);
+  const found = Math.max(...top.map((f) => f.found));
+  return top.filter((f) => f.found === found).map((f) => f.a);
 }
 
 export type Verdict =
