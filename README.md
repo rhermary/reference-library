@@ -30,6 +30,14 @@ The app opens on **Today**:
 
 The page you stopped at and the order are saved in `database.changes.json` (tables `reading` and `read_next`).
 
+## Fast screening
+
+**Screen**, next to the library's filters, goes through the papers of the current search one by one: those "Not Read", or those with the status chosen in the filters.
+It shows page 1 of the PDF, and one button per status, which moves on to the next paper.
+
+- **Keys:** `1` to `6` choose a status, the arrows (or `j` and `k`) move without choosing, `Z` undoes, `Esc` closes.
+- **Papers without a PDF:** the abstract is looked up on OpenAlex by the paper's title, so that title is sent there. Abstracts found are kept on the device.
+
 ## Notes, citations and mind maps
 
 - Each paper has a note, `Notes/<citekey>.md`. Click a paper, in the library or on a map, to open it.

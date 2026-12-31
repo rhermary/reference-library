@@ -42,13 +42,15 @@ export function currentDoc(): pdfjs.PDFDocumentProxy | null {
   return doc;
 }
 
-export async function loadBytes(path: string): Promise<{ bytes: Uint8Array; webUrl: string }> {
+/** Get a PDF, from this device if it is there. `keep` is whether to keep it here for later. */
+export async function loadBytes(path: string, keep = true): Promise<{ bytes: Uint8Array; webUrl: string }> {
   const item = await drive.getItem(path);
   const key = `pdf:${item.id}`;
   const cached = await get<{ eTag: string; bytes: Uint8Array }>(key);
   if (cached && cached.eTag === item.eTag) return { bytes: cached.bytes, webUrl: drive.openInOneDrive(item) };
 
   const bytes = await drive.downloadById(item.id);
+  if (!keep) return { bytes, webUrl: drive.openInOneDrive(item) };
   await set(key, { eTag: item.eTag, bytes });
   // Keep only the most recent PDFs.
   const list = ((await get<string[]>(CACHE_LIST)) ?? []).filter((k) => k !== key);

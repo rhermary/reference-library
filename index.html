@@ -73,6 +73,7 @@
           <div class="filters">
             <input id="q" type="search" placeholder="Search title, author, venue, tag, citekey…" />
             <button id="filters-btn" class="ghost">Filters</button>
+            <button id="screen-btn" class="ghost" title="Go through these papers one by one">Screen</button>
           </div>
           <div id="active-filters" class="chips"></div>
           <p id="count" class="muted"></p>
@@ -174,6 +175,24 @@
       <div class="viewer-body">
         <div id="viewer-pages"></div>
         <aside id="reader-panel"></aside>
+      </div>
+    </div>
+
+    <div id="screen" hidden role="region" aria-label="Screening papers">
+      <div class="viewer-bar">
+        <button id="screen-close" class="ghost small">✕ Done</button>
+        <span id="screen-title"></span>
+        <span id="screen-left" class="muted small" role="status"></span>
+        <button id="screen-undo" class="ghost small">Undo</button>
+        <button id="screen-skip" class="ghost small">Skip</button>
+      </div>
+      <div class="screen-main">
+        <ul id="screen-list" aria-label="Papers"></ul>
+        <div class="screen-middle">
+          <div id="screen-paper"></div>
+          <div id="screen-page" tabindex="0" aria-label="First page"></div>
+          <div id="screen-statuses" role="group" aria-label="Reading status"></div>
+        </div>
       </div>
     </div>
 
