@@ -63,3 +63,20 @@ export async function placesOf(a: Article, maps: ListedMap[]): Promise<Place[]> 
   );
   return found.filter((p) => p !== null);
 }
+
+/** What is written on each map: its cards, the names of its papers and groups, and its links. */
+export async function listTexts(maps: ListedMap[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  await Promise.all(
+    maps.map(async (m) => {
+      const canvas = await contents(m).catch(() => null);
+      if (!canvas) return;
+      const cards = canvas.nodes.map((n) => {
+        const names = papersOf(n).map((a) => a.title);
+        return n.type === "text" && !n.papers ? (n.text ?? "") : [cardName(n), n.url, ...names].filter(Boolean).join(" · ");
+      });
+      out.set(m.path, [...cards, ...canvas.edges.map((e) => e.label ?? "")].filter((t) => t.trim()));
+    }),
+  );
+  return out;
+}

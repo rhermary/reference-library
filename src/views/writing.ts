@@ -8,7 +8,7 @@ import * as drive from "../drive";
 import { NOTES_FOLDER, loadNote, removeNote, saveNote } from "../notes";
 import { PageNote } from "../pagenote";
 import type { Article } from "../db";
-import { cleanName, dailies, dayOf, fileUrl, firstWords, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
+import { DAILIES_FOLDER, cleanName, dailies, dailyFiles, dayOf, fileUrl, firstWords, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
 
 type Tab = "dailies" | "notes";
 const MANY = 60;
@@ -60,6 +60,8 @@ export function initWriting(): void {
     (e) => {
       const d = e.target as HTMLDetailsElement;
       if (d.dataset.folder === undefined || query("notes")) return;
+      // Months opened to show their day close again when leaving them.
+      if (d.open && d.dataset.auto !== undefined && app.openWriting === "dailies") return;
       d.open ? openFolders.add(d.dataset.folder) : openFolders.delete(d.dataset.folder);
       localStorage.setItem(FOLDERS_KEY, JSON.stringify([...openFolders]));
     },
@@ -138,6 +140,26 @@ function renderList(): void {
 const row = (path: string, title: string, more: string, on: boolean) =>
   `<li><button data-path="${esc(path)}" class="${on ? "on" : ""}" ${on ? 'aria-current="true"' : ""}><span class="title">${esc(title)}</span>${more ? `<span class="muted">${esc(more)}</span>` : ""}</button></li>`;
 
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** Files in their folders, as in Obsidian. `shown` opens a folder that the person didn't open. */
+function tree(all: string[], folder: string, shown: (folder: string) => boolean, item: (path: string) => string): string {
+  const inside = all.filter((p) => p.startsWith(`${folder}/`));
+  const folders = [...new Set(inside.map((p) => p.slice(folder.length + 1)).filter((p) => p.includes("/")).map((p) => p.slice(0, p.indexOf("/"))))]
+    // The last year first.
+    .sort((a, b) => (/^\d{4}$/.test(a) && /^\d{4}$/.test(b) ? byName(b, a) : byName(a, b)));
+  const notes = inside.filter((p) => folderOf(p) === folder).sort((a, b) => byName(nameOf(a), nameOf(b)));
+  return (
+    folders
+      .map((f) => {
+        const path = `${folder}/${f}`;
+        const auto = !openFolders.has(path) && shown(path);
+        return `<details data-folder="${esc(path)}" ${auto ? "data-auto" : ""} ${auto || openFolders.has(path) ? "open" : ""}><summary>${esc(f)} <span class="muted">${inside.filter((p) => p.startsWith(`${path}/`)).length}</span></summary>${tree(inside, path, shown, item)}</details>`;
+      })
+      .join("") + (notes.length ? `<ul>${notes.map(item).join("")}</ul>` : "")
+  );
+}
+
 // ---------- Dailies ----------
 
 const shortDay = (d: string, year = false) => new Date(utc(d)).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: year ? "numeric" : undefined, timeZone: "UTC" });
@@ -147,7 +169,7 @@ function dailiesHtml(): string {
   const q = query("dailies");
   if (q) {
     const hits = searchPages(all.values(), q).sort((a, b) => dayOf(nameOf(b.path))!.localeCompare(dayOf(nameOf(a.path))!));
-    return hits.length ? `<ul>${hits.slice(0, MANY).map((h) => row(h.path, shortDay(dayOf(nameOf(h.path))!, true), h.snippet, false)).join("")}</ul>${more(hits.length)}` : `<p class="muted">No daily note has these words.</p>`;
+    return hits.length ? `<ul>${hits.slice(0, MANY).map((h) => row(h.path, nameOf(h.path), h.snippet, false)).join("")}</ul>${more(hits.length)}` : `<p class="muted">No daily note has these words.</p>`;
   }
   const first = utc(`${month}-01`);
   const blank = (new Date(first).getUTCDay() + 6) % 7;
@@ -159,15 +181,19 @@ function dailiesHtml(): string {
     const has = all.has(d);
     return `<button data-day="${d}" class="${has ? "has" : ""} ${d === today ? "today" : ""}" ${d === daily.day ? 'aria-current="date"' : ""} aria-label="${esc(dayText(d))}${has ? ", written" : ""}">${i + 1}</button>`;
   }).join("");
-  const here = [...all].filter(([d]) => d.startsWith(month)).sort((a, b) => b[0].localeCompare(a[0]));
-  const last = [...all.keys()].sort().filter((d) => d < month).at(-1);
+  const files = dailyFiles();
+  const folders = new Set([...all].filter(([d]) => d.startsWith(month)).map(([, path]) => `${folderOf(path)}/`));
+  const shown = (folder: string) => [...folders].some((f) => f.startsWith(`${folder}/`));
+  const item = (path: string) => row(path, nameOf(path), firstWords(path), !!daily.day && path === all.get(daily.day));
+  // Only what couldn't be moved is still in the old folder.
+  const old = files.filter((p) => !p.startsWith(`${DAILIES_FOLDER}/`)).sort(byName);
   return `
     <div class="month-head"><button class="small ghost" data-month="-1" aria-label="Previous month">‹</button>
       <b>${esc(new Date(first).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" }))}</b>
       <button class="small ghost" data-month="1" aria-label="Next month">›</button></div>
     <div class="month">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}${"<i></i>".repeat(blank)}${cells}</div>
-    ${here.length ? `<ul>${here.map(([d, path]) => row(path, shortDay(d), firstWords(path), d === daily.day)).join("")}</ul>` : `<p class="muted">Nothing written this month.</p>`}
-    ${last ? `<button class="link" data-earlier="${last.slice(0, 7)}">Earlier: ${esc(new Date(utc(last)).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" }))}</button>` : ""}`;
+    ${files.length ? tree(files, DAILIES_FOLDER, shown, item) : `<p class="muted">Nothing written yet.</p>`}
+    ${old.length ? `<h3>Still in the old folder, Daily</h3><ul>${old.map(item).join("")}</ul>` : ""}`;
 }
 
 const more = (n: number) => (n > MANY ? `<p class="muted">Showing the first ${MANY} of ${n}. Add a word to find fewer.</p>` : "");
@@ -176,8 +202,6 @@ const more = (n: number) => (n > MANY ? `<p class="muted">Showing the first ${MA
 
 const label = (path: string) => (isDrawing(path) ? `✎ ${nameOf(path).replace(/\.excalidraw$/i, "")}` : nameOf(path));
 const inNotes = (path: string) => path.slice(NOTES_FOLDER.length + 1);
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
-
 function notesHtml(): string {
   const all = [...freeNotes(), ...freeDrawings()];
   const q = query("notes");
@@ -189,23 +213,7 @@ function notesHtml(): string {
     return html + (hits.length ? `<ul>${hits.slice(0, MANY).map((h) => row(h.path, label(h.path), h.snippet || folderOf(inNotes(h.path)), h.path === page.path)).join("")}</ul>${more(hits.length)}` : `<p class="muted">No note has these words.</p>`);
   }
   if (!all.length) return `${html}<p class="muted">No notes yet. Press “+ Note”, or copy your Obsidian folders into <code>${NOTES_FOLDER}</code> in the app's folder. Notes about papers stay with their paper, in the library.</p>`;
-  const tree = (folder: string): string => {
-    const inside = all.filter((p) => p.startsWith(`${folder}/`));
-    const folders = [...new Set(inside.map((p) => p.slice(folder.length + 1)).filter((p) => p.includes("/")).map((p) => p.slice(0, p.indexOf("/"))))]
-      // The last year first.
-      .sort((a, b) => (/^\d{4}$/.test(a) && /^\d{4}$/.test(b) ? byName(b, a) : byName(a, b)));
-    const notes = inside.filter((p) => folderOf(p) === folder).sort((a, b) => byName(nameOf(a), nameOf(b)));
-    return (
-      folders
-        .map((f) => {
-          const path = `${folder}/${f}`;
-          const open = openFolders.has(path) || !!page.path?.startsWith(`${path}/`);
-          return `<details data-folder="${esc(path)}" ${open ? "open" : ""}><summary>${esc(f)} <span class="muted">${all.filter((p) => p.startsWith(`${path}/`)).length}</span></summary>${tree(path)}</details>`;
-        })
-        .join("") + (notes.length ? `<ul>${notes.map((p) => row(p, label(p), "", p === page.path)).join("")}</ul>` : "")
-    );
-  };
-  return html + tree(NOTES_FOLDER);
+  return html + tree(all, NOTES_FOLDER, (folder) => !!page.path?.startsWith(`${folder}/`), (p) => row(p, label(p), "", p === page.path));
 }
 
 /** New notes go where the open one is, else in this year's folder. */
@@ -333,6 +341,17 @@ async function openSketch(path: string): Promise<void> {
   if (app.openWriting) render();
 }
 
+/** Open a file of the two tabs, where it belongs. */
+export async function openFound(path: string): Promise<void> {
+  if (isPaperNote(path)) return openPaper(path);
+  if (isDrawing(path)) return openSketch(path);
+  const day = [...dailies()].find(([, p]) => p === path)?.[0];
+  goTo(day ? "dailies" : "notes");
+  if (!day) return openPage(path);
+  reading("dailies", true);
+  await daily.open(day);
+}
+
 function openPaper(path: string): void {
   void import("../notepopup").then((p) => p.openCited(nameOf(path)));
 }
@@ -368,7 +387,7 @@ async function openFile(target: string, from: string): Promise<void> {
 // ---------- Clicks ----------
 
 async function onClick(e: Event): Promise<void> {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-earlier], [data-today], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-today], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back]");
   if (!el || !app.openWriting) return;
   const d = el.dataset;
   if (d.back !== undefined) return void reading(app.openWriting, false);
@@ -377,25 +396,13 @@ async function onClick(e: Event): Promise<void> {
     await daily.open(d.day ?? localDay());
     return daily.focus();
   }
-  if (d.month || d.earlier) {
+  if (d.month) {
     const [y, m] = month.split("-").map(Number);
-    month = d.earlier ?? new Date(Date.UTC(y, m - 1 + Number(d.month), 1)).toISOString().slice(0, 7);
+    month = new Date(Date.UTC(y, m - 1 + Number(d.month), 1)).toISOString().slice(0, 7);
     return renderList();
   }
   if (d.path) {
-    if (isPaperNote(d.path)) {
-      openPaper(d.path);
-      return;
-    }
-    if (isDrawing(d.path)) return openSketch(d.path);
-    const day = [...dailies()].find(([, p]) => p === d.path)?.[0];
-    if (day) {
-      goTo("dailies");
-      reading("dailies", true);
-      return daily.open(day);
-    }
-    if (app.openWriting !== "notes") goTo("notes");
-    return openPage(d.path);
+    return openFound(d.path);
   }
   if (d.newDrawing !== undefined) {
     const { newDrawingPath } = await import("../drawing");

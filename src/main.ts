@@ -23,6 +23,7 @@ import { initReviews } from "./views/reviews";
 import { initScreening, screeningChanged } from "./views/screening";
 import { initToday, renderToday } from "./views/today";
 import { initWriting, refreshPages } from "./views/writing";
+import { initSearch } from "./views/search";
 import { initTopics } from "./views/topics";
 import { initInbox, isUploading, refreshInbox } from "./views/inbox";
 import { openImport } from "./views/importcsv";
@@ -368,6 +369,7 @@ initReviews();
 initToday();
 initWriting();
 initScreening();
+initSearch();
 
 app.refresh = () => {
   refreshFilters();
@@ -383,6 +385,7 @@ function showLibrary() {
   $("welcome").hidden = true;
   $("tools-btn").hidden = false;
   $("add-btn").hidden = false;
+  $("search-btn").hidden = false;
   $("organise-btn").hidden = !online();
   setStatus("");
   app.showToday(true);

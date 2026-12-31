@@ -40,8 +40,9 @@ export class DailyNote extends PageNote {
     const title = day === this.opened ? "Today’s note" : dayText(day);
     this.part("h3").textContent = title;
     this.onDay(day);
-    const path = await dailyPath(day);
+    // Saved first: its file may be moved to where dailies are now.
     await saved;
+    const path = await dailyPath(day);
     if (this.day === day) await this.openPath(path, title, day === this.opened);
   }
 

@@ -86,6 +86,9 @@ export function newNote(a: Article): string {
 
 const cacheKey = (path: string) => `note:${path}`;
 
+/** Written on this device, and not uploaded yet. */
+export const notePending = async (path: string): Promise<boolean> => !!(await get<Note>(cacheKey(path)))?.pending;
+
 /** Load a note from OneDrive (or the local copy when offline). Returns a fresh one if none exists yet. */
 export async function loadNote(a: Article): Promise<Note> {
   const path = notePathOf(a);
