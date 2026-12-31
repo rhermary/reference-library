@@ -25,7 +25,7 @@ The app opens on **Today**:
 - **Read next:** the papers with the status *To Read*. **Change the order** moves them; the ones you haven't ordered follow, newest first.
   **Edit > Read this next** on a paper in the library puts it at the top.
 - **Coming up:** your reviews, and the next deadlines of the 20 venues you have the most papers from or whose dates you entered.
-- **Today's note:** the same note as in the Dailies tab. The arrows go to other days.
+- **Today's note:** a preview. Click it to write in the Dailies tab.
   `@` cites a paper, and tasks (`- [ ]`) can be ticked in the preview. Search doesn't look in these notes yet.
 
 The page you stopped at and the order are saved in `database.changes.json` (tables `reading` and `read_next`).
@@ -64,7 +64,9 @@ It shows page 1 of the PDF, and one button per status, which moves on to the nex
   which follows the library, or papers you choose. Obsidian shows it as a text card with links. For a filter,
   that text is the list as it was when the map was last saved.
 - The bin at the top of a map deletes it. Its papers and their notes stay.
-- A project opens on its map: its papers on the left (drag one onto the map, or press **+**), the note of a paper on the right.
+- A project opens on a page with its notes, maps and papers. Its notes are the files in `Notes/<project>/`, in subfolders too:
+  press **+ Note** there, or **Rename** a note to `<project>/<name>` to move it in. The library can also be filtered by project.
+- A map has the papers of its project on the left (drag one onto the map, or press **+**), and the note of a paper on the right.
   On a phone the map is also an outline, which follows its links and groups. **All its papers, with filters** shows the list.
 - In the reader, **Read, open next** marks the paper as read and opens the next one to read, from the project whose map is open if there is one.
   **On your maps** shows what the paper is linked to, and puts it on another map.

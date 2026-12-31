@@ -24,6 +24,7 @@ export function initReviews(): void {
 
 function showReviews(on: boolean): void {
   if (on) {
+    app.showProject(null);
     app.showToday(false);
     app.showWriting(null);
     app.showCalendar(false);

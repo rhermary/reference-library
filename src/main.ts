@@ -22,6 +22,7 @@ import { openAdd } from "./views/add";
 import { initReviews } from "./views/reviews";
 import { initScreening, screeningChanged } from "./views/screening";
 import { initToday, renderToday } from "./views/today";
+import { initProject } from "./views/project";
 import { initWriting, refreshPages } from "./views/writing";
 import { initSearch } from "./views/search";
 import { initTopics } from "./views/topics";
@@ -369,6 +370,7 @@ initCalendar();
 initReviews();
 initToday();
 initWriting();
+initProject();
 initScreening();
 initSearch();
 

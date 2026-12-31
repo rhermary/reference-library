@@ -3,26 +3,29 @@
 import { $, app, commit, esc, lib, online } from "../app";
 import { get } from "../cache";
 import { citeLabel } from "../cite";
-import { DailyNote } from "../dailynote";
 import { localDay, utc, type CalendarEvent } from "../dates";
 import { READ, SEP, type Article } from "../db";
+import { renderMarkdown } from "../markdown";
+import { loadNote } from "../notes";
+import { dailyPath } from "../pages";
 import { moveTo, readNext } from "../readnext";
 import { shortVenue } from "../venues";
 import { nextDeadlines, openDay } from "./calendar";
 import { waiting } from "./inbox";
 import { go } from "./nav";
 import { filters } from "./sidebar";
+import { openDaily } from "./writing";
 
 const FEW = 5;
 const DATES = 4;
 
-let daily: DailyNote | null = null;
 let queue: Article[] = [];
 let current: Article | undefined;
 let all = false;
 let ordering = false;
 let deadlines: CalendarEvent[] = [];
 let looked = false;
+let shownNote = "";
 
 export function initToday(): void {
   app.showToday = showToday;
@@ -43,10 +46,15 @@ export function initToday(): void {
     const q = $<HTMLInputElement>("today-q");
     $<HTMLInputElement>("q").value = q.value;
     q.value = "";
-    Object.assign(filters, { read: null, venue: null, year: null, tag: null, pdf: null });
+    Object.assign(filters, { read: null, project: null, venue: null, year: null, tag: null, pdf: null });
     go("library");
+    app.refresh();
   };
   $("today").addEventListener("click", (e) => void onClick(e));
+  // It may be another day, or the note was written on another device.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") renderToday();
+  });
 }
 
 function showToday(on: boolean): void {
@@ -54,7 +62,7 @@ function showToday(on: boolean): void {
   app.openToday = on;
   $("library").classList.toggle("on-today", on);
   app.navChanged();
-  if (!on) return void daily?.leave();
+  if (!on) return;
   renderToday();
   window.scrollTo({ top: 0 });
 }
@@ -62,7 +70,7 @@ function showToday(on: boolean): void {
 const meta = (a: Article) =>
   [citeLabel(a).replace(/, \d+$/, ""), [shortVenue(a.venue), a.year].filter(Boolean).join(" "), (a.projects ?? "").split(SEP).filter(Boolean)[0]].filter(Boolean).map(esc).join(" · ");
 
-/** Draw the page again, if it is open. The note is left alone: it may be being written. */
+/** Draw the page again, if it is open. */
 export function renderToday(): void {
   if (!app.openToday) return;
   $("today").querySelector(".today-head p")!.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -70,10 +78,7 @@ export function renderToday(): void {
   renderNext();
   renderComing();
   $("today-note").hidden = !online();
-  if (online()) {
-    daily ??= new DailyNote($("today-note"), { onCite: (key) => void import("../notepopup").then((p) => p.openCited(key)) });
-    daily.start();
-  }
+  if (online()) void renderNote();
   if (!looked) {
     looked = true;
     void nextDeadlines(DATES)
@@ -83,6 +88,25 @@ export function renderToday(): void {
       })
       .catch(() => (looked = false));
   }
+}
+
+/** The note of the day, only to read: a click anywhere on it opens it in Dailies. */
+async function renderNote(): Promise<void> {
+  const box = $("today-note");
+  if (!box.firstElementChild) {
+    box.innerHTML = `<div class="today-title"><h3>Today’s note</h3><button class="link" data-act="daily">Open in Dailies</button></div><div class="note-preview markdown" data-act="daily"></div>`;
+  }
+  const day = localDay();
+  const path = await dailyPath(day);
+  const { text } = await loadNote({ citekey: path, title: "", note_path: path, note_start: "" } as Article);
+  if (!app.openToday || day !== localDay()) return;
+  box.dataset.notePath = path;
+  const body = text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+  // Inert: its links and boxes don't act here.
+  const html = `<div inert>${body ? renderMarkdown(body, path) : `<p class="muted">Nothing written yet. Click to write.</p>`}</div>`;
+  if (html === shownNote) return;
+  shownNote = html;
+  box.querySelector(".note-preview")!.innerHTML = html;
 }
 
 function renderReading(): void {
@@ -181,6 +205,7 @@ async function onClick(e: Event): Promise<void> {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
   if (!b) return;
   const act = b.dataset.act!;
+  if (act === "daily") return openDaily(localDay());
   const i = Number(b.closest<HTMLElement>("[data-n]")?.dataset.n ?? -1);
   const a = queue[i] ?? current;
   const open = async (p: Article) => (await import("../reader")).openPaper(p);

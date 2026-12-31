@@ -8,7 +8,7 @@ import * as drive from "../drive";
 import { NOTES_FOLDER, loadNote, removeNote, saveNote } from "../notes";
 import { PageNote } from "../pagenote";
 import type { Article } from "../db";
-import { DAILIES_FOLDER, cleanName, dailies, dailyFiles, dayOf, fileUrl, firstWords, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
+import { DAILIES_FOLDER, cleanName, dailies, dailyFiles, dayOf, fileUrl, firstWords, folderOf, freeDrawings, freeNotes, initPictures, isDrawing, isPaperNote, linkedFrom, nameOf, pageRemoved, pageSaved, pagesHooks, projectFolder, relink, resolve, retryPictures, searchPages, syncPages } from "../pages";
 
 type Tab = "dailies" | "notes";
 const MANY = 60;
@@ -115,6 +115,7 @@ export async function refreshPages(): Promise<void> {
 
 function changed(): void {
   retryPictures();
+  app.projectChanged();
   if (app.openWriting) render();
 }
 
@@ -294,15 +295,16 @@ function renderLinks(tab: Tab | null): void {
   if (!tab) return;
   const path = tab === "dailies" ? daily.path : page.path;
   const from = path ? linkedFrom(path) : [];
+  const project = path && lib().projects().find((p) => path.toLowerCase().startsWith(`${projectFolder(p.name).toLowerCase()}/`))?.name;
   const section = $("writing").querySelector(`[data-tab="${tab}"] section`)!;
   if (tab === "notes") section.classList.toggle("empty", !path);
   if (tab === "notes" && form === "rename" && path) {
     // The new name may be being typed.
     if (!box(tab, ".writing-links form")) box(tab, ".writing-links").innerHTML = nameForm("New name", inNotes(path).replace(/\.md$/, ""));
   } else
-    box(tab, ".writing-links").innerHTML = from.length
+    box(tab, ".writing-links").innerHTML = (project ? `<p class="muted">Project: <button class="link" data-project="${esc(project)}">${esc(project)}</button></p>` : "") + (from.length
       ? `<h3>Linked from</h3><ul>${from.map((p) => `<li><button class="link" data-path="${esc(p)}">${esc(title(p))}</button></li>`).join("")}</ul>`
-      : "";
+      : "");
 }
 
 const title = (path: string) => {
@@ -352,6 +354,21 @@ export async function openFound(path: string): Promise<void> {
   await daily.open(day);
 }
 
+/** Open the note of a day, ready to write. */
+export async function openDaily(day: string): Promise<void> {
+  goTo("dailies");
+  reading("dailies", true);
+  await daily.open(day);
+  daily.focus();
+}
+
+/** Start a note, or open the one that has this path. */
+export async function openNew(path: string): Promise<void> {
+  const same = freeNotes().find((p) => p.toLowerCase() === path.toLowerCase());
+  goTo("notes");
+  await openPage(same ?? path, true, !same);
+}
+
 function openPaper(path: string): void {
   void import("../notepopup").then((p) => p.openCited(nameOf(path)));
 }
@@ -387,14 +404,13 @@ async function openFile(target: string, from: string): Promise<void> {
 // ---------- Clicks ----------
 
 async function onClick(e: Event): Promise<void> {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-today], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day], [data-month], [data-today], [data-path], [data-new], [data-new-drawing], [data-rename], [data-delete], [data-back], [data-project]");
   if (!el || !app.openWriting) return;
   const d = el.dataset;
+  if (d.project) return app.showProject(d.project);
   if (d.back !== undefined) return void reading(app.openWriting, false);
   if (d.today !== undefined || d.day) {
-    reading("dailies", true);
-    await daily.open(d.day ?? localDay());
-    return daily.focus();
+    return openDaily(d.day ?? localDay());
   }
   if (d.month) {
     const [y, m] = month.split("-").map(Number);

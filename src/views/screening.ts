@@ -4,7 +4,7 @@
 import { $, app, commit, esc, lib, online } from "../app";
 import { get, set } from "../cache";
 import { citeLabel } from "../cite";
-import { TO_READ, type Article } from "../db";
+import { NOT_READ, TO_READ, type Article } from "../db";
 import { findAbstract } from "../lookup";
 import { withPdf } from "../pdfsource";
 import { shortVenue } from "../venues";
@@ -12,7 +12,6 @@ import { filters } from "./sidebar";
 
 /** Papers taken at a time. The next ones follow when these are done. */
 const BATCH = 200;
-const NOT_READ = 0;
 /** The order of the buttons; other statuses come after. "Not Read" is what papers have before. */
 const ORDER = [TO_READ, 2, 5, 3, 4, 1];
 

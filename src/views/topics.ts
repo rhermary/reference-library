@@ -112,6 +112,7 @@ function initDragging(): void {
 }
 
 function showTopic(topic: string | null): void {
+  app.showProject(null);
   app.showToday(false);
   app.showWriting(null);
   app.showCalendar(false);

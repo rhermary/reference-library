@@ -1,5 +1,4 @@
-// Filters next to the list of papers: status, PDF, venue, year and tag.
-// Projects are in the main sidebar (nav.ts).
+// Filters next to the list of papers: status, project, PDF, venue, year and tag.
 // Clicking an entry filters the list; clicking it again clears that filter.
 
 import { $, app, esc, lib } from "../app";
@@ -60,10 +59,14 @@ export function initSidebar(changed: () => void): void {
   });
 }
 
-export function setProject(name: string | null) {
-  filters.project = name;
+/** Show the papers that match these filters only, in the library. */
+export function showPapers(wanted: Partial<Filters>): void {
+  app.showTopic(null);
+  Object.assign(filters, { read: null, project: null, venue: null, year: null, tag: null, pdf: null }, wanted);
+  $<HTMLInputElement>("q").value = "";
   renderSidebar();
   onChange();
+  window.scrollTo({ top: 0 });
 }
 
 function toggle(key: Key, raw: string | null) {
@@ -103,6 +106,7 @@ export function renderSidebar(): void {
   $("sidebar").innerHTML =
     `<button class="done" data-done>Show papers</button>` +
     section("read", statuses, (f) => meaning.get(f.value) ?? f.value) +
+    section("project", l.projects().map((p) => ({ value: p.name, count: p.count }))) +
     section(
       "pdf",
       l.pdfSources().sort((a, b) => PDF_ORDER.indexOf(a.value) - PDF_ORDER.indexOf(b.value)),
@@ -126,7 +130,7 @@ export function renderSidebar(): void {
 
   // Active filters, shown above the list with a × to clear each.
   $("active-filters").innerHTML = (Object.keys(filters) as Key[])
-    .filter((k) => k !== "project" && filters[k] !== null)
+    .filter((k) => filters[k] !== null)
     .map((k) => {
       const v = String(filters[k]);
       const text = k === "read" ? meaning.get(v) ?? v : k === "pdf" ? PDF_LABELS[v] ?? v : v;

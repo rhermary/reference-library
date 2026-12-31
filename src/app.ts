@@ -18,6 +18,10 @@ export const app = {
   /** The topic (folder in _Scratch) being shown, if any, and how to show another (set by topics). */
   openTopic: null as string | null,
   showTopic: (_topic: string | null) => {},
+  /** The project whose page is shown, if any, how to show another, and how to draw it again (set by project). */
+  openProject: null as string | null,
+  showProject: (_name: string | null) => {},
+  projectChanged: () => {},
   /** Whether the calendar is shown, and how to show or hide it (set by calendar). */
   calendarOpen: false,
   showCalendar: (_on: boolean) => {},

@@ -18,7 +18,7 @@ import { $, app, esc, lib } from "./app";
 import { byPlace, colorOf, inside, paperFor, papersOf, type Canvas, type CNode, type Side } from "./canvas";
 import type { Article } from "./db";
 import { createEditor, textOf } from "./editor";
-import { lastMapKey, mapFile, mapPath, sameFolder } from "./mapfiles";
+import { mapFile, mapPath, sameFolder } from "./mapfiles";
 import { mapSaved } from "./mapindex";
 import { editList, listHtml, listText } from "./maplist";
 import { clickedCite, renderMarkdown } from "./markdown";
@@ -185,7 +185,6 @@ async function showMap(path: string, create = false): Promise<void> {
   app.navChanged();
   const file = mapFile(path);
   $("maps-title").textContent = lib().projects().find((p) => sameFolder(file.folder, p.name))?.name ?? (file.folder || file.name);
-  localStorage.setItem(lastMapKey(file.folder), path);
   resetWorkspace();
   for (const id of ["maps-tools", "maps-modes", "map-papers"]) $(id).hidden = true;
   $("map-outline").innerHTML = "";
@@ -262,7 +261,7 @@ $("map-remove").onclick = () => void deleteMap();
 async function deleteMap(): Promise<void> {
   const path = app.openMapPath;
   if (!path) return;
-  const { name, folder } = mapFile(path);
+  const { name } = mapFile(path);
   const where = drive.hasRecycleBin() ? "You can get it back from the OneDrive recycle bin." : "This can't be undone.";
   if (!confirm(`Delete the map “${name}”? Its papers and their notes stay in your library. ${where}`)) return;
   // Saved first: nothing is lost if it can't be deleted, and nothing writes it again after.
@@ -271,7 +270,6 @@ async function deleteMap(): Promise<void> {
     const item = await drive.getItemOrNull(path);
     if (item) await drive.removeItem(item.id);
     await del(cacheKey(path));
-    if (localStorage.getItem(lastMapKey(folder)) === path) localStorage.removeItem(lastMapKey(folder));
   } catch (err) {
     alert(`The map wasn't deleted: ${(err as Error).message}`);
   }
@@ -299,7 +297,6 @@ $("map-project").onchange = async () => {
     await saveMap();
     const item = await drive.getItem(m.path);
     await drive.moveItem(item.id, to.replace(/\/[^/]*$/, ""), `${from.name}.canvas`);
-    localStorage.setItem(lastMapKey(mapFile(to).folder), to);
     if (map === m) {
       app.openMapPath = to;
       $("maps-title").textContent = ($("map-project") as HTMLSelectElement).value || from.name;

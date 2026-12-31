@@ -176,9 +176,7 @@ body.nav-hidden #nav { display: none; }
   body.on-map.nav-open #nav-backdrop { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.35); }
 }
 @media (prefers-reduced-motion: reduce) { #nav { transition: none !important; } }
-#project-title { margin: 0 0 .5rem; font-size: 1.3rem; }
-#project-maps { margin-bottom: .8rem; }
-#project-maps:empty { display: none; }
+#library-title { margin: 0 0 .5rem; font-size: 1.3rem; }
 
 /* Library layout: list + filters */
 #library { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 1.2rem; align-items: start; }
@@ -563,8 +561,8 @@ a.cite:hover { text-decoration: underline; }
 
 /* A topic of _Scratch takes the place of the list of papers and its filters */
 #topic, #reviews { display: none; min-width: 0; }
-#library:is(.on-topic, .on-reviews, .on-today, .on-writing) { grid-template-columns: minmax(0, 1fr); }
-#library:is(.on-topic, .on-reviews, .on-today, .on-writing) > :is(.content, #sidebar) { display: none; }
+#library:is(.on-topic, .on-reviews, .on-today, .on-writing, .on-project) { grid-template-columns: minmax(0, 1fr); }
+#library:is(.on-topic, .on-reviews, .on-today, .on-writing, .on-project) > :is(.content, #sidebar) { display: none; }
 #library.on-topic > #topic, #library.on-reviews > #reviews { display: block; }
 :is(#topic, #reviews) h2 { margin: 0 0 .3rem; font-size: 1.3rem; overflow-wrap: anywhere; }
 :is(#topic, #reviews) .row { align-items: center; margin: .6rem 0; }
@@ -709,13 +707,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .page-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
 .page-head :is(button, label.button) { flex: none; }
 /* Where the title and the buttons don't fit on one line, the title gets its own. */
-#today-note, .writing-note { container-type: inline-size; }
+.writing-note { container-type: inline-size; }
 @container (max-width: 560px) {
   .page-head { flex-wrap: wrap; row-gap: .5rem; }
   .page-head h3 { flex: 1 0 100%; }
 }
-#today-note .note-edit, #today-note .note-preview { height: 17rem; }
-#today-note p[role=status] { margin: .4rem 0 0; min-height: 1.2em; }
+#today-note .note-preview { height: 17rem; margin-top: .5rem; cursor: pointer; }
+#today-note .note-preview:hover { border-color: var(--accent); }
 .markdown input[type=checkbox] { width: auto; margin: 0 .4rem 0 0; }
 .markdown li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.2rem; }
 @media (max-width: 820px) {
@@ -723,7 +721,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   #today-note { order: 1; }
   #today-next { order: 2; }
   #today-coming { order: 3; }
-  #today-note .note-edit, #today-note .note-preview { height: 9rem; }
+  #today-note .note-preview { height: 9rem; }
 }
 @media (max-width: 600px) {
   #today-reading img { width: 84px; }
@@ -886,3 +884,32 @@ img.drawing { cursor: pointer; }
 @media (max-width: 600px) { #topic .tiles { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); } }
 #map-remove { display: flex; flex: none; }
 #map-remove .icon { width: 1.15rem; height: 1.15rem; }
+
+/* The page of a project */
+#project { display: none; min-width: 0; }
+#library.on-project > #project { display: block; }
+#project h2 { margin: 0 0 1rem; font-size: 1.6rem; overflow-wrap: anywhere; }
+.project-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.1rem 1.4rem; align-items: start; }
+.project-grid.alone { grid-template-columns: minmax(0, 1fr); }
+.project-grid .card { margin: 0 0 1.1rem; }
+.project-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 2.1rem; margin-bottom: .4rem; }
+.project-head h3 { margin: 0; font-size: 1.05rem; }
+.project-head .n { color: var(--muted); font-weight: 400; }
+#project form { margin-bottom: .5rem; }
+#project form input { margin: 0; min-width: 0; }
+#project .chip { color: var(--text); cursor: pointer; font-size: .82rem; padding: .2rem .7rem; }
+#project .queue li { height: 4rem; }
+#project .queue li[data-status="0"] { background: var(--surface); border: 1px solid var(--line); padding: 0 calc(.7rem + 2px); }
+#project .queue li:not([data-status="0"]) { background: var(--card, var(--surface)); border-color: var(--edge, var(--line)); }
+.project-files { list-style: none; margin: 0 -.6rem; padding: 0; }
+.project-files button { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .5rem .6rem; border: none; border-radius: 6px; background: none; color: inherit; text-align: left; }
+.project-files button:hover { background: var(--page); }
+.project-files button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-files .muted { flex: 1 1 0; font-size: .85rem; }
+.project-files .icon { flex: none; width: 1.1rem; height: 1.1rem; color: var(--accent); }
+.project-files .icon ~ .muted { flex: none; margin-left: auto; }
+.project-files [data-note-file] { display: block; }
+.project-files [data-note-file] > span { display: block; }
+.writing-links > p { margin: .3rem 0 0; }
+@media (max-width: 760px) { .project-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) { #project input { font-size: 16px; } }

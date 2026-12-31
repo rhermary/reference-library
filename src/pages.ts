@@ -140,6 +140,15 @@ export const freeNotes = (): string[] => [...files.keys()].filter((p) => isNote(
 /** Drawings with a place of their own among the notes: the others are in the attachments of a note. */
 export const freeDrawings = (): string[] => [...files.keys()].filter((p) => isDrawing(p) && under(p, NOTES_FOLDER) && !/\/attachments\//i.test(p));
 
+/** Where the notes of a project are. */
+export const projectFolder = (project: string): string => `${NOTES_FOLDER}/${cleanName(project)}`;
+
+/** The notes and drawings of a project. */
+export const projectPages = (project: string): string[] => [...freeNotes(), ...freeDrawings()].filter((p) => under(p, projectFolder(project)));
+
+/** When a file was last changed, "" if that was here and just now. */
+export const pageModified = (path: string): string => files.get(path)?.modified ?? "";
+
 /** Every drawing, those of notes included. */
 export const allDrawings = (): string[] => [...files.keys()].filter(isDrawing);
 
