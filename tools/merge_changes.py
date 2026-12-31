@@ -78,6 +78,11 @@ def apply(db: sqlite3.Connection, c: dict) -> None:
             "UPDATE articles SET tags = ? WHERE citekey = ? AND title = ?",
             (", ".join(c["tags"]) or None, c["citekey"], c["title"]),
         )
+    elif kind == "details":
+        db.execute(
+            "UPDATE articles SET venue = ?, year = ? WHERE citekey = ? AND title = ?",
+            (c["venue"] or None, c["year"] or None, c["citekey"], c["title"]),
+        )
     elif kind == "add":
         a = c["article"]
         db.execute(

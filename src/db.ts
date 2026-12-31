@@ -86,6 +86,7 @@ export type Change =
   | { kind: "status"; citekey: string; title: string; read: number }
   | { kind: "tags"; citekey: string; title: string; tags: string[] }
   | { kind: "add"; article: NewArticle; date: string }
+  | { kind: "details"; citekey: string; title: string; venue: string; year: number }
   | { kind: "pdf"; citekey: string; title: string; path: string; date: string; source?: string; detail?: string }
   | { kind: "highlight"; highlight: Highlight }
   | { kind: "highlight-edit"; id: string; color?: string; comment?: string }
@@ -458,6 +459,14 @@ export class Library {
       case "tags":
         this.db.run("UPDATE articles SET tags = ? WHERE citekey = ? AND title = ?", [
           change.tags.length ? change.tags.join(", ") : null,
+          change.citekey,
+          change.title,
+        ]);
+        break;
+      case "details":
+        this.db.run("UPDATE articles SET venue = ?, year = ? WHERE citekey = ? AND title = ?", [
+          change.venue || null,
+          change.year || null,
           change.citekey,
           change.title,
         ]);

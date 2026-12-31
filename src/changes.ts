@@ -40,6 +40,7 @@ function replaceKey(c: Change): string | null {
   switch (c.kind) {
     case "status":
     case "tags":
+    case "details":
     case "pdfsource":
       return JSON.stringify([c.kind, c.citekey, c.title]);
     case "assign":

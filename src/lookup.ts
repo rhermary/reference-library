@@ -70,9 +70,22 @@ const OPENALEX = "https://api.openalex.org";
 const OA_FIELDS = "select=title,publication_year,primary_location,locations,authorships,doi,ids";
 
 /** OpenAlex names a source twice; the name in the proceedings often has the acronym the other one lacks. */
-function openAlexVenue(loc: any): string {
+function publishedVenue(loc: any): string {
   const names = [loc.source?.display_name, loc.raw_source_name].filter(Boolean).map((n: string) => shortVenue(n));
   return names.find(isAcronym) ?? names.find((n) => /\([A-Z]/.test(n)) ?? names[0] ?? "";
+}
+
+/**
+ * Where a paper was published. A university repository or a preprint server is not a venue, but a
+ * repository often says which conference the paper is from. "" when nothing says it.
+ */
+function openAlexVenue(main: any, locations: any[]): string {
+  if (main.source && main.source.type !== "repository") return publishedVenue(main);
+  for (const l of locations) {
+    const name = shortVenue(l.raw_source_name);
+    if (name && name !== l.raw_source_name && name !== "arXiv") return name;
+  }
+  return locations.some((l) => shortVenue(l.source?.display_name) === "arXiv") ? "arXiv" : "";
 }
 
 function fromOpenAlex(w: any): Candidate {
@@ -84,7 +97,7 @@ function fromOpenAlex(w: any): Candidate {
   return {
     title: (w.title ?? "").trim(),
     authors: (w.authorships ?? []).map((a: any) => a.author?.display_name ?? "").filter(Boolean),
-    venue: openAlexVenue(loc),
+    venue: openAlexVenue(loc, w.locations ?? []),
     year: w.publication_year ?? 0,
     doi: w.doi?.replace("https://doi.org/", ""),
     link: loc.landing_page_url || arxivUrl || w.doi || "",
@@ -152,6 +165,12 @@ export async function lookup(input: string): Promise<Candidate[]> {
 }
 
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Where a paper in the library was published, looked up by its title. Null if that isn't found, or only a preprint is. */
+export async function findVenue(title: string): Promise<{ venue: string; year: number } | null> {
+  const same = (await lookup(title)).find((c) => norm(c.title) === norm(title) && c.venue && c.venue !== "arXiv");
+  return same ? { venue: same.venue, year: same.year } : null;
+}
 
 /** A BibTeX entry for a reference, with the library's citekey. */
 export function toBibtex(a: {

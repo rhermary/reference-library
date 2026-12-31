@@ -26,6 +26,11 @@ go straight from your browser to Microsoft; the app's host only serves static fi
   that text is the list as it was when the map was last saved.
 - Mind maps are Obsidian canvases in `Maps/<project>/<name>.canvas`. Maps directly in `Maps/` belong to no project.
 
+## Correcting a venue
+
+**Edit** on a paper changes its venue and year; **Find the venue** looks them up. The PDF then moves to the matching folder.
+The citekey stays the same, so citations keep working. To find papers to correct, pick an odd name under Venues in the filters.
+
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can
