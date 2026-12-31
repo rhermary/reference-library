@@ -40,6 +40,11 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
 .row { display: flex; gap: .5rem; }
 .muted { color: var(--muted); font-size: .9rem; }
 .file input { display: block; margin-top: .4rem; }
+.panel-actions { margin-top: 1rem; }
+@media (max-width: 600px) { .panel-actions button { flex: 1 0 auto; padding-inline: .6rem; } }
+/* The browser's own "Choose file" button, drawn like our other buttons. */
+input[type=file] { max-width: 100%; color: var(--muted); }
+input[type=file]::file-selector-button { font: inherit; margin: 0 .7rem 0 0; padding: .45rem .9rem; border: 1px solid var(--control); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
 .sync { font-size: .8rem; color: var(--muted); }
 .sync.unsaved { color: var(--accent); font-weight: 600; }
 .sync.error { color: var(--danger); }
@@ -111,6 +116,7 @@ label.button { display: inline-block; margin: 0; border: 1px solid var(--control
 .editor { margin-top: .6rem; padding-top: .6rem; border-top: 1px dashed var(--line); }
 .checks { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin: .4rem 0; }
 label.check { display: inline-flex; gap: .3rem; align-items: center; margin: .2rem .8rem .2rem 0; }
+label.check input { flex: none; width: auto; margin: 0; }
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: .6rem 0; }
 .hits { list-style: none; padding: 0; margin: .4rem 0; }
 .hits li { margin-bottom: .35rem; }
