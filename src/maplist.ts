@@ -72,8 +72,7 @@ function matching(filter: ListFilter): { papers: Article[]; total: number } {
   const key = JSON.stringify(filter);
   let result = found.get(key);
   if (!result) {
-    const papers = l.search({ ...filter, limit: MAX_ROWS });
-    result = { papers, total: papers.length < MAX_ROWS ? papers.length : l.count(filter) };
+    result = l.find({ ...filter, limit: MAX_ROWS });
     found.set(key, result);
   }
   return result;

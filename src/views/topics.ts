@@ -113,8 +113,9 @@ function render(): void {
   shown = itemsOf(topic);
   // Without a topic: the PDFs waiting to be added.
   const tag = topic && topicTag(topic);
-  papers = tag ? lib().search({ tag, limit: LIMIT }) : [];
-  const total = papers.length < LIMIT ? papers.length : lib().count({ tag });
+  const found = tag ? lib().find({ tag, limit: LIMIT }) : { papers: [], total: 0 };
+  papers = found.papers;
+  const { total } = found;
   const html = `
     <h2>${esc(topic || "Inbox")}</h2>
     <p class="muted">${
