@@ -7,10 +7,10 @@
 // - The note and the list of highlights are in notepanel.ts.
 
 import { $, app, commit, esc, lib, online } from "./app";
-import { set } from "./cache";
 import { carryOver, copyId, readVersion, untouched, saveCopies, type Loaded, type VersionText } from "./carry";
 import { isMarkup, isNote } from "./annotations";
 import { READ, SEP, TO_READ, type Article, type Highlight } from "./db";
+import { keepPicture } from "./lastpage";
 import { mapFile, sameFolder } from "./mapfiles";
 import { placesOf } from "./mapindex";
 import { COLORS, NotePanel, type Shown } from "./notepanel";
@@ -224,8 +224,6 @@ let jumped = false;
 /** The page saved since the paper was opened. */
 let recorded = 0;
 
-export const thumbKey = (a: Article) => `thumb:${a.citekey}`;
-
 /** Pages are counted in the PDF that opens first. Papers to review are not in the library. */
 const isMain = () => !!paper && !paper.note_path && !!shown && shown.path === versions[0]?.path;
 
@@ -238,7 +236,7 @@ function remember(): void {
   if (Date.now() - openedAt < GLANCE && (jumped || at.page === (before?.page ?? 1))) return;
   recorded = at.page;
   const picture = viewer.thumbnail(at.page);
-  const saved = picture ? set(thumbKey(a), picture) : Promise.resolve();
+  const saved = picture ? keepPicture(a.citekey, at.page, picture) : Promise.resolve();
   void commit({ kind: "position", citekey: a.citekey, title: a.title, ...at, opened: new Date().toISOString() });
   void saved.finally(() => app.todayChanged());
 }
