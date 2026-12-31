@@ -4,6 +4,11 @@ A browser app for a literature-review reference database (SQLite) stored on OneD
 It runs entirely in the browser: no server, no subscription. Sign-in and file access
 go straight from your browser to Microsoft; the app's host only serves static files.
 
+[![Preview of the demo: reading a paper with notes beside it, then a mind map](docs/demo-preview.gif)](https://rhermary.github.io/reference-library/demo/reference-library-demo.mp4)
+
+**[Watch the full demo](https://rhermary.github.io/reference-library/demo/reference-library-demo.mp4)** (2 min 19, no sound, with captions).
+The papers and reviews in it are invented.
+
 ## How it works
 
 - **Sign-in:** Microsoft (MSAL, auth code + PKCE), work/school or personal accounts.

@@ -27,7 +27,9 @@ function offline(): Plugin {
         }
       };
       for (const [name, c] of Object.entries(bundle)) if (c.type === "chunk" && c.isEntry) visit(name);
-      const files = ["./", ...Object.keys(bundle).filter((f) => f !== "index.html" && (bundle[f].type === "asset" || needed.has(f))), ...readdirSync("public")];
+      // Only the files directly in public/ (icons): the demo video in public/demo/ is not part of the app.
+      const publicFiles = readdirSync("public", { withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name);
+      const files = ["./", ...Object.keys(bundle).filter((f) => f !== "index.html" && (bundle[f].type === "asset" || needed.has(f))), ...publicFiles];
       const version = createHash("sha256")
         .update(JSON.stringify(Object.values(bundle).map((f) => (f.type === "chunk" ? f.code : f.source.toString()))))
         .digest("hex")
