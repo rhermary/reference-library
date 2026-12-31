@@ -9,6 +9,15 @@ import { addTopic, allTopics, itemsOf, waiting } from "./inbox";
 import { filters, setProject } from "./sidebar";
 
 const HIDDEN_KEY = "reference-library:nav-hidden";
+const FOLDED_KEY = "reference-library:nav-folded";
+/** Scratch ("") and the projects whose topics or maps are folded away. */
+const folded = new Set<string>(JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]") as string[]);
+
+function fold(name: string, on: boolean): void {
+  on ? folded.add(name) : folded.delete(name);
+  localStorage.setItem(FOLDED_KEY, JSON.stringify([...folded]));
+}
+
 const drawer = window.matchMedia("(max-width: 900px)");
 /** An open map needs the width, so the sidebar slides over it on more screens. */
 const mapDrawer = window.matchMedia("(max-width: 1400px)");
@@ -83,8 +92,16 @@ export async function loadMaps(): Promise<void> {
 }
 
 function onClick(e: Event) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go], [data-projects], [data-project], [data-map], [data-new-map], [data-new-project], [data-topic], [data-new-topic]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go], [data-projects], [data-project], [data-map], [data-new-map], [data-new-project], [data-topic], [data-new-topic], [data-fold]");
   if (!el) return;
+  if (el.dataset.fold !== undefined) {
+    const name = el.dataset.fold;
+    fold(name, !folded.has(name));
+    renderNav();
+    // It was drawn again.
+    [...$("nav-tree").querySelectorAll<HTMLElement>("[data-fold]")].find((b) => b.dataset.fold === name)?.focus();
+    return;
+  }
   const { project, map, newMap, topic } = el.dataset;
   if (el.dataset.newTopic !== undefined) {
     addingTopic = !addingTopic;
@@ -142,6 +159,7 @@ async function onSubmit(form: HTMLFormElement) {
     addingTopic = false;
     try {
       const topic = await addTopic(name);
+      fold("", false);
       void app.closeMap();
       closeDrawer();
       app.showTopic(topic);
@@ -159,6 +177,7 @@ async function onSubmit(form: HTMLFormElement) {
   } else {
     const project = addingTo;
     addingTo = null;
+    if (project) fold(project, false);
     await openMap(mapPath(project, name), true);
   }
 }
@@ -174,6 +193,12 @@ const mapButton = (m: MapFile, label = m.name) =>
 
 const pageButton = (page: Page, on: boolean, name: IconName, label: string, count = "", extra = "") =>
   `<button data-go="${page}" ${extra} class="page ${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""}>${icon(name)}<span>${label}</span><span class="n">${count}</span></button>`;
+
+/** The arrow that folds what is under a name away. Without anything there, only its room. */
+const foldButton = (name: string, label: string, any: boolean) =>
+  any
+    ? `<button class="plus fold" data-fold="${esc(name)}" aria-expanded="${!folded.has(name)}" title="${folded.has(name) ? "Show" : "Hide"} ${esc(label)}" aria-label="${esc(label)}"></button>`
+    : `<span class="fold"></span>`;
 
 const nameForm = (kind: string, placeholder: string) =>
   `<form data-form="${kind}" class="row"><input placeholder="${placeholder}" aria-label="${placeholder}" required /><button class="small">Create</button></form>`;
@@ -202,9 +227,9 @@ export function renderNav(): void {
       <li>${pageButton("library", page === "library", "library", "Library", lib().total().toLocaleString())}</li>
       ${
         canMap
-          ? `<li><div class="nav-row">${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() || ""))}<button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
+          ? `<li><div class="nav-row">${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() || ""))}${foldButton("", "the topics of Scratch", allTopics().length > 0)}<button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
         ${addingTopic ? nameForm("topic", "Topic name") : ""}
-        <ul>${allTopics()
+        <ul>${(folded.has("") ? [] : allTopics())
           .map(
             (t) => `<li><button data-topic="${esc(t)}" class="${app.openMapPath === null && app.openTopic === t ? "on" : ""}"><span>${esc(t)}</span><span class="n">${itemsOf(t).length}</span></button></li>`,
           )
@@ -222,10 +247,10 @@ export function renderNav(): void {
           (p) => `<li>
         <div class="nav-row">
           <button data-project="${esc(p.name)}" class="project ${!onMap && filters.project === p.name ? "on" : ""}"><span>${esc(p.name)}</span><span class="n">${p.count.toLocaleString()}</span></button>
-          ${canMap ? `<button class="plus" data-new-map="${esc(p.name)}" title="New map in ${esc(p.name)}" aria-label="New map in ${esc(p.name)}">+</button>` : ""}
+          ${canMap ? `${foldButton(p.name, `the maps of ${p.name}`, mapsOf(p.name).length > 0)}<button class="plus" data-new-map="${esc(p.name)}" title="New map in ${esc(p.name)}" aria-label="New map in ${esc(p.name)}">+</button>` : ""}
         </div>
         ${addingTo === p.name ? nameForm("map", "Map name") : ""}
-        <ul>${mapsOf(p.name).map((m) => mapButton(m)).join("")}</ul>
+        <ul>${folded.has(p.name) ? "" : mapsOf(p.name).map((m) => mapButton(m)).join("")}</ul>
       </li>`,
         )
         .join("")}
