@@ -16,6 +16,20 @@ go straight from your browser to Microsoft; the app's host only serves static fi
 - **Safe saves:** uploads use `If-Match`. If another device saved in the meantime,
   the app downloads its changes, adds yours on top, and saves again.
 
+## Today
+
+The app opens on **Today**:
+
+- **Continue reading:** the paper you read last, at the page you stopped at. Any PDF you open again starts at that page, on every device.
+  A PDF only opened for a moment doesn't count. **Mark as read** takes the paper off.
+- **Read next:** the papers with the status *To Read*. **Change the order** moves them; the ones you haven't ordered follow, newest first.
+  **Edit > Read this next** on a paper in the library puts it at the top.
+- **Coming up:** your reviews, and the next deadlines of the 20 venues you have the most papers from or whose dates you entered.
+- **Today's note:** a Markdown file per day, `Daily/YYYY-MM-DD.md`, made once you write something. The arrows go to other days.
+  `@` cites a paper, and tasks (`- [ ]`) can be ticked in the preview. Search doesn't look in these notes yet.
+
+The page you stopped at and the order are saved in `database.changes.json` (tables `reading` and `read_next`).
+
 ## Notes, citations and mind maps
 
 - Each paper has a note, `Notes/<citekey>.md`. Click a paper, in the library or on a map, to open it.
@@ -41,7 +55,7 @@ The names to start with are in `shared/venues.json`.
 
 ## Calendar of venues
 
-**Calendar**, under Library in the sidebar, shows the submission deadlines and dates of the conferences you have papers from,
+**Reviews and dates > Calendar** in the sidebar shows the submission deadlines and dates of the conferences you have papers from,
 or of every conference in the list. Press a day to see what is on it. A deadline is on the day the conference announces;
 the list below also gives it in your time.
 
@@ -52,7 +66,7 @@ at most twice a day and keeps it for offline use; nothing about your library is 
 ## Adding papers from PDFs
 
 Drop PDFs anywhere in the app, or press **+ Add paper > Choose PDFs**. They are stored in `PDFs/_Scratch` first, so you can
-deal with them later; **PDFs to add** in the header lists what is waiting, including files you put directly in that folder yourself.
+deal with them later; **Inbox** in the sidebar lists what is waiting, including files you put directly in that folder yourself.
 The app reads each first page (title, arXiv id, DOI), looks in your library, then online. Then, with one click:
 
 - **New paper:** it is added, and the PDF moves to `PDFs/<VENUE>-<YEAR>/<citekey>.pdf`.
@@ -64,7 +78,7 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 ### Topics
 
 The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. They are listed in the sidebar
-under **Topics to explore**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there.
+under **Inbox**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there.
 On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
@@ -82,8 +96,8 @@ Drawings and typed comments have no passage to look for: they stay on their vers
 
 ## Papers to review
 
-**Reviewing > Papers to review** in the sidebar lists the submissions a conference asked you to review, with their deadline and status.
-Drop their PDFs on that page, or press **+** next to Reviewing, then give the conference and the deadline once for all of them.
+**Reviews and dates > Papers to review** in the sidebar lists the submissions a conference asked you to review, with their deadline and status.
+Drop their PDFs on that page, or press **+ Add papers**, then give the conference and the deadline once for all of them.
 **Open** shows the PDF next to your review, which starts with the usual sections. **Copy review** copies it for the conference's
 website, without your highlights and what is under *Private notes*.
 
@@ -99,11 +113,11 @@ In Chrome or Edge on a computer, **Open a folder** (on the start page, or in Set
 of the app folder without OneDrive or a sign-in. The folder is laid out like the one in OneDrive:
 
 ```
-database.sqlite   database.changes.json   PDFs/   Notes/   Maps/   Reviews/
+database.sqlite   database.changes.json   PDFs/   Notes/   Maps/   Reviews/   Daily/
 ```
 
 Everything is saved in that folder and nowhere else. It is not synced with OneDrive: copy
-`database.changes.json`, `Notes/`, `Maps/` and `Reviews/` back yourself if you want the changes there.
+`database.changes.json`, `Notes/`, `Maps/`, `Reviews/` and `Daily/` back yourself if you want the changes there.
 Brave needs `brave://flags/#file-system-access-api` turned on. Safari and Firefox don't let web apps write to a folder.
 
 After the first visit the app itself also opens without internet, so a local folder works fully offline.

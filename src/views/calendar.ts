@@ -81,7 +81,8 @@ export function renderCalendar(): void {
   if (app.calendarOpen) render();
 }
 
-function render(): void {
+/** Look up the venues of the library, and the dates known for them. */
+function readLibrary(): Map<string, string> {
   papers = new Map();
   const known = new Map<string, string>();
   const names = new Map<string, string>();
@@ -92,8 +93,36 @@ function render(): void {
     papers.set(v.short, v.count);
     names.set(v.short, v.name);
   }
-  const own = lib().venueDates();
-  editions = mergeDates(dates?.editions ?? [], own, known);
+  editions = mergeDates(dates?.editions ?? [], lib().venueDates(), known);
+  return names;
+}
+
+/** How many of the venues with the most papers count for the Today page. */
+const MAIN_VENUES = 20;
+
+/** The next deadlines of the main venues of the library, and of those whose dates were entered by hand. */
+export async function nextDeadlines(limit: number): Promise<CalendarEvent[]> {
+  dates ??= await cachedDates();
+  if (!isFresh(dates) && navigator.onLine) dates = await downloadDates().catch(() => dates);
+  readLibrary();
+  const main = new Set([...papers].filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, MAIN_VENUES).map(([venue]) => venue));
+  const now = Date.now();
+  return eventsOf(editions.filter((e) => e.own || main.has(e.venue)))
+    .filter((e) => e.kind !== "conference" && e.over >= now)
+    .sort((a, b) => a.over - b.over)
+    .slice(0, limit);
+}
+
+/** Open the calendar on a day. */
+export function openDay(d: string): void {
+  day = d;
+  month = `${d.slice(0, 7)}-01`;
+  app.showTopic(null);
+  app.showCalendar(true);
+}
+
+function render(): void {
+  const names = readLibrary();
   const all = $<HTMLInputElement>("cal-all").checked;
   const wanted = (venue: string, name: string, mine = false) =>
     (all || mine || !!papers.get(venue)) && (!query || `${venue} ${name} ${names.get(venue) ?? ""}`.toLowerCase().includes(query));

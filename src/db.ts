@@ -10,6 +10,8 @@
 //   venue_aliases    former names of a venue, so that papers recorded under them follow
 //   venue_dates      deadlines and conference dates entered in the app, for the calendar
 //   reviews          papers to review for a conference; they are not part of the library
+//   reading          the page each paper was left at, for "Continue reading"
+//   read_next        the papers put first in the list of papers to read, in order
 //   citekey_renames  citekeys changed by tools/unique_citekeys.py
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
@@ -62,6 +64,18 @@ export interface Review {
   pdf: boolean;
   added: string;
 }
+
+/** Where reading a paper stopped. */
+export interface Position {
+  page: number;
+  pages: number;
+  /** When it was last read, as an ISO date and time. */
+  opened: string;
+}
+
+/** The codes of the `interest` table the app gives a meaning to. */
+export const TO_READ = -1;
+export const READ = 1;
 
 export interface Status {
   read: number;
@@ -139,6 +153,9 @@ export type Change =
   /** Add a paper to review, or replace all that is known about it. */
   | { kind: "review"; review: Review }
   | { kind: "review-delete"; id: string }
+  | ({ kind: "position"; citekey: string; title: string } & Position)
+  /** The papers to read first, in order. Replaces the order there was. */
+  | { kind: "read-next"; items: { citekey: string; title: string }[] }
   | { kind: "project"; name: string }
   | { kind: "assign"; citekey: string; title: string; project: string; on: boolean };
 
@@ -218,6 +235,7 @@ export class Library {
     if (c.kind === "add") return { ...c, article: this.renamed(c.article) };
     if (c.kind === "highlight") return { ...c, highlight: this.renamed(c.highlight) };
     if (c.kind === "pdfs") return { ...c, items: c.items.map((i) => this.renamed(i)) };
+    if (c.kind === "read-next") return { ...c, items: c.items.map((i) => this.renamed(i)) };
     return "citekey" in c ? this.renamed(c) : c;
   }
 
@@ -246,6 +264,10 @@ export class Library {
       CREATE TABLE IF NOT EXISTS reviews(
         id TEXT PRIMARY KEY, title TEXT, venue TEXT, year INTEGER, number TEXT, due TEXT,
         status TEXT, link TEXT, base TEXT, pdf INTEGER, added TEXT);
+      CREATE TABLE IF NOT EXISTS reading(
+        citekey TEXT, title TEXT, page INTEGER, pages INTEGER, opened TEXT, PRIMARY KEY(citekey, title));
+      CREATE TABLE IF NOT EXISTS read_next(
+        citekey TEXT, title TEXT, rank INTEGER, PRIMARY KEY(citekey, title));
     `);
     for (const [short, name] of Object.entries(LONG_NAMES)) {
       // Not one that was renamed to something else.
@@ -485,6 +507,36 @@ export class Library {
     return this.value("SELECT 1 FROM highlights_deleted WHERE id = ?", [id]) !== undefined;
   }
 
+  position(citekey: string, title: string): Position | undefined {
+    return this.rows<Position>("SELECT page, pages, opened FROM reading WHERE citekey = ? AND title = ?", [citekey, title])[0];
+  }
+
+  /** The paper read last, unless it was finished or set aside since. */
+  current(): (Article & Position) | undefined {
+    const last = this.rows<{ citekey: string; title: string } & Position>(
+      `SELECT r.* FROM reading r JOIN articles a ON a.citekey = r.citekey AND a.title = r.title
+        WHERE a.read IN (-1, 0, 2, 5) ORDER BY r.opened DESC LIMIT 1`,
+    )[0];
+    const a = last && this.get(last.citekey, last.title);
+    return a && { ...a, page: last.page, pages: last.pages, opened: last.opened };
+  }
+
+  /** Papers to read: the ones put in order first, then the newest. */
+  toRead(limit: number): Article[] {
+    return this.rows<Article>(
+      `${Library.SELECT} LEFT JOIN read_next n ON n.citekey = a.citekey AND n.title = a.title
+        WHERE a.read = ? ORDER BY n.rank IS NULL, n.rank, a.year DESC, a.title LIMIT ?`,
+      [TO_READ, limit],
+    );
+  }
+
+  /** How many of them were put in order. */
+  ordered(): number {
+    return Number(
+      this.value("SELECT COUNT(*) FROM read_next n JOIN articles a ON a.citekey = n.citekey AND a.title = n.title WHERE a.read = ?", [TO_READ]),
+    );
+  }
+
   /** Papers to review, the first deadline first. */
   reviews(): Review[] {
     return this.rows<Record<string, SqlValue>>("SELECT * FROM reviews ORDER BY due = '', due, venue, number, added").map((r) => ({
@@ -716,6 +768,15 @@ export class Library {
       }
       case "review-delete":
         this.db.run("DELETE FROM reviews WHERE id = ?", [change.id]);
+        break;
+      case "position":
+        this.db.run("INSERT OR REPLACE INTO reading (citekey, title, page, pages, opened) VALUES (?, ?, ?, ?, ?)", [
+          change.citekey, change.title, change.page, change.pages, change.opened,
+        ]);
+        break;
+      case "read-next":
+        this.db.run("DELETE FROM read_next");
+        change.items.forEach((p, i) => this.db.run("INSERT OR IGNORE INTO read_next (citekey, title, rank) VALUES (?, ?, ?)", [p.citekey, p.title, i]));
         break;
       case "project":
         this.db.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", [change.name]);

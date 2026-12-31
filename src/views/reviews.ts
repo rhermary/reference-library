@@ -23,7 +23,10 @@ export function initReviews(): void {
 }
 
 function showReviews(on: boolean): void {
-  if (on) app.showCalendar(false);
+  if (on) {
+    app.showToday(false);
+    app.showCalendar(false);
+  }
   if (on && app.openTopic !== null) app.showTopic(null);
   const opened = on && !app.openReviews;
   app.openReviews = on;

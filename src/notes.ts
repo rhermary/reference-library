@@ -61,6 +61,8 @@ export interface Note {
   eTag: string;
   /** Saved on this device only (offline, or using a local database file). */
   localOnly?: boolean;
+  /** Written here and not uploaded yet. */
+  pending?: boolean;
 }
 
 /** The frontmatter and heading of the plugin's template. */
@@ -90,9 +92,11 @@ export async function loadNote(a: Article): Promise<Note> {
   await saving.get(path)?.catch(() => undefined);
   try {
     const item = await drive.getItemOrNull(path);
+    // Not uploaded yet: opening the other version would lose it. Saving it finds out whether that one changed.
+    const kept = await get<Note>(cacheKey(path));
+    if (kept?.pending) return kept;
     if (!item) return { path, text: newNote(a), eTag: "" };
-    const cached = await get<Note>(cacheKey(path));
-    if (cached && cached.eTag === item.eTag) return cached;
+    if (kept && kept.eTag === item.eTag) return kept;
     const text = new TextDecoder().decode(await drive.downloadById(item.id));
     const note = { path, text, eTag: item.eTag };
     await set(cacheKey(path), note);
@@ -123,14 +127,14 @@ async function uploadNote(note: Note, force: boolean): Promise<Note> {
   noteIndex.set(keyOf(note.path), note.text);
   const bytes = new TextEncoder().encode(note.text);
   try {
-    const item = await drive.upload(note.path, bytes, force || !note.eTag ? undefined : note.eTag);
+    const item = await drive.upload(note.path, bytes, force ? undefined : note.eTag || "new");
     const saved = { path: note.path, text: note.text, eTag: item.eTag };
     await set(cacheKey(note.path), saved);
     return saved;
   } catch (err) {
     if (err instanceof drive.ConflictError) throw err;
     // Keep it on this device; it is uploaded at the next save that works.
-    const local = { ...note, localOnly: true };
+    const local = { ...note, localOnly: true, pending: true };
     await set(cacheKey(note.path), local);
     return local;
   }

@@ -56,6 +56,8 @@ const shown = (i: Item) => (only ? i === only : i.topic === scope);
 /** For the topic page and the sidebar. */
 export const inboxHooks = { changed: () => {} };
 export const itemsOf = (topic: string) => items.filter((i) => i.topic === topic);
+/** How many PDFs wait to be dealt with. Those in a topic are kept, not waiting. */
+export const waiting = () => itemsOf("").filter((i) => i.file.path).length;
 export const allTopics = () => topics;
 /** What the last action did. */
 export let lastDone = "";
@@ -164,8 +166,8 @@ async function remembered(item: Item): Promise<Remembered | undefined> {
 async function remember(item: Item): Promise<void> {
   if (!item.page) return;
   const all = (await get<Record<string, Remembered>>(CACHE_KEY)) ?? {};
-  const waiting = new Set(items.map((i) => i.file.path));
-  for (const path of Object.keys(all)) if (!waiting.has(path)) delete all[path];
+  const here = new Set(items.map((i) => i.file.path));
+  for (const path of Object.keys(all)) if (!here.has(path)) delete all[path];
   // An empty answer may only mean no internet: look again next time.
   const candidates = item.candidates?.length ? item.candidates : null;
   all[item.file.path] = { modified: item.file.lastModified, page: item.page, candidates, chosen: item.chosen };
@@ -610,10 +612,6 @@ function render(item: Item): void {
 }
 
 function renderCounts(): void {
-  // PDFs in a topic are kept, not waiting to be dealt with: the sidebar counts those.
-  const n = itemsOf("").filter((i) => i.file.path).length;
-  $("inbox-btn").hidden = !n;
-  $("inbox-btn").innerHTML = `${n}<span class="wide"> PDF${n === 1 ? "" : "s"}</span> to add`;
   inboxHooks.changed();
   const all = document.getElementById("inbox-all") as HTMLButtonElement | null;
   if (!all) return;
@@ -735,7 +733,6 @@ export function initInbox(): void {
     if (!select.matches("[data-move]")) return;
     void moveTo(items[Number(select.closest<HTMLElement>("li[data-item]")!.dataset.item)], select.value);
   });
-  $("inbox-btn").onclick = () => void openInbox();
 
   // Capturing, so the note editor doesn't insert the file as text.
   let hide: number | undefined;

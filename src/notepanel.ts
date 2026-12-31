@@ -200,7 +200,7 @@ export class NotePanel {
       try {
         // Update the same object, so a save queued after this one uses the new eTag.
         const saved = await saveNote({ ...note, text }, force);
-        Object.assign(note, { localOnly: false }, saved);
+        Object.assign(note, { localOnly: false, pending: false }, saved);
         if (current() && !this.dirty) this.setState(note.localOnly ? "Saved on this device only" : "Saved");
       } catch (err) {
         if (current()) {
