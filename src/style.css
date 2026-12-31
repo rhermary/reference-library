@@ -724,6 +724,8 @@ select.move { width: auto; margin: 0; padding: .3rem .4rem; font-size: .85rem; }
 .today-grid h3 { margin: 0; font-size: 1.05rem; }
 #today-reading { display: flex; gap: 1.1rem; align-self: stretch; }
 #today-reading:not(:has(.reading)) { flex-direction: column; gap: .2rem; }
+#today-reading img:not([src]) { display: block; aspect-ratio: 1 / 1.35; background: var(--line); opacity: .5; }
+#today-reading img[hidden] { display: none; }
 #today-reading img { flex: none; align-self: flex-start; width: 160px; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.14); }
 .reading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
 .reading h3 { font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }

@@ -2,10 +2,10 @@
 
 import { isMarkup } from "../annotations";
 import { $, app, commit, esc, lib, online } from "../app";
-import { get } from "../cache";
 import { citeLabel } from "../cite";
 import { localDay, utc, type CalendarEvent } from "../dates";
 import { READ, SEP, type Article } from "../db";
+import { findPicture, knownPicture } from "../lastpage";
 import { renderMarkdown } from "../markdown";
 import { loadNote } from "../notes";
 import { dailyPath } from "../pages";
@@ -118,8 +118,9 @@ function renderReading(): void {
     return;
   }
   const marks = lib().paperHighlights(c.citekey, c.title).filter(isMarkup).length;
+  const seen = knownPicture(c.citekey);
   $("today-reading").innerHTML = `
-    <img alt="" hidden />
+    <img alt="" ${seen ? `src="${esc(seen)}"` : c.pdf_path ? "" : "hidden"} />
     <div class="reading">
       <p class="kicker">Continue reading</p>
       <h3>${esc(c.title)}</h3>
@@ -132,13 +133,10 @@ function renderReading(): void {
         <button class="ghost" data-act="finish">Mark as read</button>
       </div>
     </div>`;
-  // Kept on the device the paper was read on.
-  void get<string>(`thumb:${c.citekey}`).then((src) => {
-    const img = $("today-reading").querySelector("img");
-    if (!img || !src || current !== c) return;
-    img.src = src;
-    img.hidden = false;
-  });
+  const img = $("today-reading").querySelector("img")!;
+  void findPicture(c, (src) => {
+    if (img.src !== src) img.src = src;
+  }).then((found) => (img.hidden = !found));
 }
 
 function renderNext(): void {
