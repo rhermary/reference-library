@@ -1,5 +1,5 @@
 // The files of the Dailies and Notes tabs, laid out as in Romain's Obsidian folders:
-//   dailies/2024/09_Sep/24-09-18.md   the note of a day
+//   Dailies/2024/09_Sep/24-09-18.md   the note of a day
 //   Notes/<any folders>/<name>.md     free notes (a file directly in Notes/ named after a citekey is a paper's note)
 //   <folder of a note>/attachments/   images and files added to the notes of that folder
 // The list of files, and the text of the notes, are kept on this device: for search, links and offline.
@@ -10,7 +10,8 @@ import { LINK } from "./cite";
 import * as drive from "./drive";
 import { NOTES_FOLDER, noteIndex, notePending } from "./notes";
 
-export const DAILIES_FOLDER = "dailies";
+/** "dailies", as in Obsidian, is the same folder on OneDrive, on a Mac and on Windows. */
+export const DAILIES_FOLDER = "Dailies";
 /** Where the app put daily notes before the Dailies tab: Daily/YYYY-MM-DD.md. They are moved to the new place. */
 const OLD_DAILIES = "Daily";
 const ATTACHMENTS = "attachments";
@@ -66,6 +67,9 @@ export function dailies(): Map<string, string> {
 
 /** The file of a day's note, whether it exists or not. */
 export async function dailyPath(day: string): Promise<string> {
+  // Written offline when the folder was "dailies".
+  const lower = newDailyPath(day).replace(DAILIES_FOLDER, "dailies");
+  if (await notePending(lower)) return lower;
   const known = dailies().get(day);
   if (known && !under(known, OLD_DAILIES)) return known;
   const old = known ?? `${OLD_DAILIES}/${day}.md`;
@@ -107,6 +111,20 @@ function moveOld(old: string): Promise<boolean> {
   return move;
 }
 
+let named = false;
+
+/** Give a folder copied as "dailies" its capital. Only its name on OneDrive depends on it. */
+async function nameFolder(): Promise<void> {
+  if (named) return;
+  named = true;
+  try {
+    const item = await drive.getItemOrNull(DAILIES_FOLDER);
+    if (item && item.name !== DAILIES_FOLDER) await drive.moveItem(item.id, "", DAILIES_FOLDER);
+  } catch {
+    // It works with either name.
+  }
+}
+
 /** Every Markdown file of the Dailies tab, days or not. */
 export const dailyFiles = (): string[] => [...files.keys()].filter((p) => isNote(p) && !isDrawing(p) && (under(p, DAILIES_FOLDER) || under(p, OLD_DAILIES)));
 
@@ -130,6 +148,7 @@ export const pageText = (path: string): string => (isTop(path) ? noteIndex.get(n
 export async function syncPages(): Promise<void> {
   if (!files.size) for (const [path, f] of Object.entries((await get<Record<string, PageFile>>(INDEX_KEY)) ?? {})) files.set(path, f);
   const list = async () => (await Promise.all([DAILIES_FOLDER, OLD_DAILIES, NOTES_FOLDER].map((f) => drive.listFolder(f, DEPTH)))).flat();
+  await nameFolder();
   const before = moves;
   let found = await list();
   const taken = new Set(found.filter((f) => isDaily(f.path) && under(f.path, DAILIES_FOLDER)).map((f) => dayOf(nameOf(f.path))));
@@ -251,7 +270,7 @@ export function resolve(target: string, from: string): string | undefined {
   const near = folderOf(from);
   for (const place of [`${near}/${t}`, `${near}/${ATTACHMENTS}/${t}`, t, `${NOTES_FOLDER}/${t}`]) for (const p of [tidy(place), `${tidy(place)}.md`]) if (files.has(p)) return p;
   const end = `/${tidy(t).toLowerCase()}`;
-  const matches = [...files.keys()].filter((p) => p.toLowerCase().endsWith(end) || p.toLowerCase().endsWith(`${end}.md`));
+  const matches = [...files.keys()].map((p) => [p, `/${p.toLowerCase()}`]).filter(([, p]) => p.endsWith(end) || p.endsWith(`${end}.md`)).map(([p]) => p);
   return matches.sort((a, b) => a.length - b.length)[0];
 }
 
