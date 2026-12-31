@@ -13,6 +13,8 @@ import { shortVenue } from "../venues";
 import { allTopics, itemsOf } from "./inbox";
 import { closeDrawer, allMaps, go } from "./nav";
 import { toMain } from "../tabs";
+import { dayText } from "../dailynote";
+import { searchDailies } from "../dailysearch";
 import { openFound } from "./writing";
 
 type Kind = "papers" | "highlights" | "papernotes" | "notes" | "dailies" | "maps" | "reviews" | "scratch";
@@ -185,6 +187,11 @@ function paperNotes(words: string[]): Group {
 }
 
 function pages(kind: "notes" | "dailies", paths: string[], query: string): Group {
+  if (kind === "dailies") {
+    // By date too, as in Dailies.
+    const days = searchDailies(query).map((h) => ({ title: dayText(h.day), from: h.path.slice(0, h.path.lastIndexOf("/")), text: h.snippet, open: () => leave(() => openFound(h.path)) }));
+    return { kind, found: days, total: days.length };
+  }
   const words = wordsOf(query);
   const hits = searchPages(paths, query);
   // Those with the words in their name first.

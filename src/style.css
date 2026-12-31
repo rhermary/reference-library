@@ -807,6 +807,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .writing-links h3 { margin: .3rem 0; font: 600 .95rem/1.4 var(--sans); }
 .writing-links ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; max-height: 5rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .writing-back { display: none; }
+.writing-list h3 { margin: .9rem .6rem .2rem; color: var(--muted); font: 600 .8rem/1.4 var(--sans); }
+.writing-head [data-calendar] { padding: .3rem .45rem; line-height: 0; }
+.writing-head [data-calendar] .icon { width: 1.1rem; height: 1.1rem; }
+.writing-head [aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* The tab of a daily: there is no list to choose from. */
+.writing.alone { grid-template-columns: minmax(0, 1fr); }
+.writing.alone > aside, .writing.alone .writing-back, .writing.alone [data-rename] { display: none; }
 @media (max-width: 760px) {
   .writing { display: block; --tall: calc(100dvh - 2rem - var(--strip)); }
   .writing > aside { height: auto; }

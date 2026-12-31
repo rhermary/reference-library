@@ -21,7 +21,8 @@ export class DailyNote extends PageNote {
     super(root, {
       ...options,
       tools: `<button class="small ghost" data-step="-1" aria-label="Previous day">‹</button>
-        <button class="small ghost" data-step="1" aria-label="Next day">›</button>`,
+        <button class="small ghost" data-step="1" aria-label="Next day">›</button>
+        <button class="small ghost" data-own-tab title="Keep this day open in a tab of its own">Open in a tab</button>`,
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && this.day && this.opened !== localDay() && this.day === this.opened) void this.open(localDay());

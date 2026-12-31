@@ -8,6 +8,7 @@ import { $, app, esc, lib } from "./app";
 import { get, set } from "./cache";
 import type { Article } from "./db";
 import { icon, type IconName } from "./icons";
+import { dayOf, nameOf } from "./pages";
 import { asPaper } from "./reviewfiles";
 import type { Place } from "./viewer";
 
@@ -253,7 +254,7 @@ export function drawTabs(): void {
     `<li ${id === active ? 'class="on"' : ""}><button data-tab="${esc(id)}" title="${esc(title)}" ${id === active ? 'aria-current="page"' : ""}>${icon(sign)}<span>${esc(title)}</span></button>${
       id ? `<button data-close-tab="${esc(id)}" aria-label="Close ${esc(title)}">✕</button>` : ""
     }</li>`;
-  const row = (t: Tab) => tab(t.id, ICONS[t.kind], t.title);
+  const row = (t: Tab) => tab(t.id, t.kind === "note" && dayOf(nameOf(t.path!)) ? "dailies" : ICONS[t.kind], t.title);
   const html = `<ul class="places" aria-label="Pages and maps">${tab(null, name, (page === "project" && of) || label)}${places.map(row).join("")}</ul>
     ${docs.length ? `<ul class="docs" aria-label="Papers and notes">${docs.map(row).join("")}</ul>` : ""}
     ${list.length > 1 ? `<button id="tabs-more" class="small ghost" popovertarget="tabs-menu" aria-label="All open tabs${hidden ? `, ${hidden} not shown` : ""}">${hidden ? `+${hidden}` : ""}<i></i></button>` : ""}`;
