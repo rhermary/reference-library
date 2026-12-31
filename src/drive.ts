@@ -5,7 +5,7 @@ import * as onedrive from "./onedrive";
 
 export { ConflictError, openInOneDrive, type DriveItem, type FileEntry } from "./onedrive";
 
-type Backend = Pick<typeof onedrive, "getItem" | "downloadById" | "upload" | "moveItem" | "removeItem" | "listPdfs" | "listFolder" | "listFolders" | "createFolder">;
+type Backend = Pick<typeof onedrive, "getItem" | "downloadById" | "upload" | "moveItem" | "removeItem" | "listPdfs" | "listFolder" | "listFolders" | "createFolder" | "thumbnail">;
 
 let backend: Backend = onedrive;
 /** Shown to the user. */
@@ -27,6 +27,7 @@ export const removeItem: Backend["removeItem"] = (...a) => backend.removeItem(..
 export const listPdfs: Backend["listPdfs"] = (...a) => backend.listPdfs(...a);
 export const listFolder: Backend["listFolder"] = (...a) => backend.listFolder(...a);
 export const listFolders: Backend["listFolders"] = (...a) => backend.listFolders(...a);
+export const thumbnail: Backend["thumbnail"] = (...a) => backend.thumbnail(...a);
 export const createFolder: Backend["createFolder"] = (...a) => backend.createFolder(...a);
 
 export async function getItemOrNull(path: string): Promise<onedrive.DriveItem | null> {

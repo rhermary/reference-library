@@ -1,16 +1,16 @@
-// Main sidebar: Today, Library, Scratch (with the topics of _Scratch), Dailies, Notes and Reviews and dates, then the
+// Main sidebar: Today, Library, Scratch, Dailies, Notes and Reviews and dates, then the
 // projects, each with its mind maps under it, and the tools and settings at the bottom.
 // On a phone the main pages are also tabs at the bottom of the screen.
 
 import { $, app, commit, esc, lib, online } from "../app";
 import { lastMapKey, listMaps, mapFile, mapPath, sameFolder, type ListedMap, type MapFile } from "../mapfiles";
 import { icon, type IconName } from "../icons";
-import { addTopic, allTopics, itemsOf, waiting } from "./inbox";
+import { waiting } from "./inbox";
 import { filters, setProject } from "./sidebar";
 
 const HIDDEN_KEY = "reference-library:nav-hidden";
 const FOLDED_KEY = "reference-library:nav-folded";
-/** Scratch ("") and the projects whose topics or maps are folded away. */
+/** The projects whose maps are folded away. */
 const folded = new Set<string>(JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]") as string[]);
 
 function fold(name: string, on: boolean): void {
@@ -27,7 +27,6 @@ let maps: ListedMap[] = [];
 /** The project whose "new map" field is open, "" for a map without project. */
 let addingTo: string | null = null;
 let addingProject = false;
-let addingTopic = false;
 
 export function initNav(): void {
   document.body.classList.toggle("nav-hidden", localStorage.getItem(HIDDEN_KEY) === "1");
@@ -92,7 +91,7 @@ export async function loadMaps(): Promise<void> {
 }
 
 function onClick(e: Event) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go], [data-projects], [data-project], [data-map], [data-new-map], [data-new-project], [data-topic], [data-new-topic], [data-fold]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go], [data-projects], [data-project], [data-map], [data-new-map], [data-new-project], [data-fold]");
   if (!el) return;
   if (el.dataset.fold !== undefined) {
     const name = el.dataset.fold;
@@ -102,27 +101,12 @@ function onClick(e: Event) {
     [...$("nav-tree").querySelectorAll<HTMLElement>("[data-fold]")].find((b) => b.dataset.fold === name)?.focus();
     return;
   }
-  const { project, map, newMap, topic } = el.dataset;
-  if (el.dataset.newTopic !== undefined) {
-    addingTopic = !addingTopic;
-    addingProject = false;
-    addingTo = null;
-    renderNav();
-    $("nav").querySelector<HTMLInputElement>("form input")?.focus();
-    return;
-  }
-  addingTopic = false;
+  const { project, map, newMap } = el.dataset;
   if (el.dataset.go) return go(el.dataset.go as Page);
   if (el.dataset.projects !== undefined) {
     void app.closeMap();
     document.body.classList.add("nav-open");
     $("nav-tree").querySelector("#nav-projects")?.scrollIntoView({ block: "start" });
-    return;
-  }
-  if (topic !== undefined) {
-    void app.closeMap();
-    closeDrawer();
-    app.showTopic(topic);
     return;
   }
   if (map !== undefined) {
@@ -155,19 +139,7 @@ function onClick(e: Event) {
 async function onSubmit(form: HTMLFormElement) {
   const name = form.querySelector("input")!.value.trim();
   if (!name) return;
-  if (form.dataset.form === "topic") {
-    addingTopic = false;
-    try {
-      const topic = await addTopic(name);
-      fold("", false);
-      void app.closeMap();
-      closeDrawer();
-      app.showTopic(topic);
-    } catch (err) {
-      alert(`The topic wasn't created: ${(err as Error).message}`);
-      renderNav();
-    }
-  } else if (form.dataset.form === "project") {
+  if (form.dataset.form === "project") {
     addingProject = false;
     await commit({ kind: "project", name });
     void app.closeMap();
@@ -209,7 +181,7 @@ export function renderNav(): void {
   /** Something else than the list of papers is shown. */
   const elsewhere = app.openToday || app.openTopic !== null || app.openReviews || app.calendarOpen || app.openWriting !== null;
   const onMap = app.openMapPath !== null || elsewhere;
-  const page: Page | null = app.openMapPath !== null ? null : app.openWriting ?? (app.openToday ? "today" : app.openTopic === "" ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere && !filters.project ? "library" : null);
+  const page: Page | null = app.openMapPath !== null ? null : app.openWriting ?? (app.openToday ? "today" : app.openTopic !== null ? "inbox" : app.openReviews ? "reviews" : app.calendarOpen ? "calendar" : !elsewhere && !filters.project ? "library" : null);
   const loose = maps.filter((m) => !projects.some((p) => sameFolder(m.folder, p.name)));
   const canMap = online();
   document.body.classList.toggle("on-map", app.openMapPath !== null);
@@ -227,13 +199,7 @@ export function renderNav(): void {
       <li>${pageButton("library", page === "library", "library", "Library", lib().total().toLocaleString())}</li>
       ${
         canMap
-          ? `<li><div class="nav-row">${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() || ""))}${foldButton("", "the topics of Scratch", allTopics().length > 0)}<button class="plus" data-new-topic title="New topic" aria-label="New topic">+</button></div>
-        ${addingTopic ? nameForm("topic", "Topic name") : ""}
-        <ul>${(folded.has("") ? [] : allTopics())
-          .map(
-            (t) => `<li><button data-topic="${esc(t)}" class="${app.openMapPath === null && app.openTopic === t ? "on" : ""}"><span>${esc(t)}</span><span class="n">${itemsOf(t).length}</span></button></li>`,
-          )
-          .join("")}</ul></li>`
+          ? `<li>${pageButton("inbox", page === "inbox", "inbox", "Scratch", String(waiting() || ""), 'data-topic=""')}</li>`
           : ""
       }
       ${canMap ? `<li>${pageButton("dailies", page === "dailies", "dailies", "Dailies")}</li><li>${pageButton("notes", page === "notes", "notes", "Notes")}</li>` : ""}

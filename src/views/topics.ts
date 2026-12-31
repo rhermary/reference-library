@@ -1,11 +1,12 @@
-// The page of a topic: a folder of PDFs/_Scratch with PDFs found on a subject, kept
-// for later. It lists the PDFs still there, and the papers already added from it
-// (those tagged with the topic's name).
+// Scratch, laid out like a folder in the Finder: the topics (folders of PDFs/_Scratch) and the PDFs in none.
+// The page of a topic has its PDFs, kept for later, and the papers already added from it (those tagged with
+// the topic's name). A PDF is moved by dragging it onto a folder, or from its menu.
 
 import { $, app, esc, lib, online } from "../app";
 import type { Article } from "../db";
-import { scratchFolder, topicTag } from "../scratch";
-import { allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, topicSelect, type Item } from "./inbox";
+import { fillPicture, pictureOf } from "../pagepictures";
+import { topicTag } from "../scratch";
+import { addTopic, allTopics, dismiss, inboxHooks, itemsOf, lastDone, moveTo, openInbox, paperMeta, recall, receive, refreshInbox, remove, topicSelect, type Item } from "./inbox";
 
 /** Papers of the library to list; the rest are a search away. */
 const LIMIT = 100;
@@ -16,6 +17,12 @@ let drawn = "";
 let counts = "";
 /** lastDone when the topic was opened: only what happened since is shown. */
 let doneBefore = "";
+/** The PDF whose menu is open. */
+let menu: Item | null = null;
+/** The field for the name of a new folder is open. */
+let naming = false;
+/** The PDF being dragged onto a folder. */
+let dragged: Item | null = null;
 
 export function initTopics(): void {
   app.showTopic = showTopic;
@@ -29,8 +36,78 @@ export function initTopics(): void {
       if (files.length) void receive(files, app.openTopic ?? "");
     } else if (el instanceof HTMLSelectElement) {
       const item = itemAt(el);
+      menu = null;
       if (item) void moveTo(item, el.value);
     }
+  });
+  $("topic").addEventListener("submit", (e) => {
+    e.preventDefault();
+    void createTopic((e.target as HTMLFormElement).querySelector("input")!.value.trim());
+  });
+  $("topic").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || (!menu && !naming)) return;
+    const n = menu ? shown.indexOf(menu) : -1;
+    closeMenus();
+    $("topic").querySelector<HTMLElement>(n < 0 ? "[data-act=folder]" : `li[data-item="${n}"] [data-act=menu]`)?.focus();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (menu && !(e.target as Element).closest?.(".tile-menu, [data-act=menu]")) closeMenus();
+  });
+  initDragging();
+}
+
+function closeMenus(): void {
+  menu = null;
+  naming = false;
+  render();
+}
+
+async function createTopic(name: string): Promise<void> {
+  if (!name) return;
+  naming = false;
+  try {
+    await addTopic(name);
+  } catch (err) {
+    alert(`The folder wasn't created: ${(err as Error).message}`);
+  }
+  render();
+}
+
+/** Drag a PDF onto a folder, or onto Scratch in the sidebar or over the page to take it out of its topic. */
+function initDragging(): void {
+  let over: HTMLElement | null = null;
+  const mark = (el: HTMLElement | null) => {
+    over?.classList.remove("over");
+    over = el;
+    over?.classList.add("over");
+  };
+  const folderAt = (e: DragEvent) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>("[data-topic]") ?? null;
+    return el && el.dataset.topic !== dragged?.topic ? el : null;
+  };
+  $("topic").addEventListener("dragstart", (e) => {
+    dragged = itemAt(e.target as HTMLElement) ?? null;
+    if (!dragged) return;
+    e.dataTransfer!.setData("text/plain", dragged.file.name);
+    e.dataTransfer!.effectAllowed = "move";
+  });
+  document.addEventListener("dragover", (e) => {
+    if (!dragged) return;
+    const el = folderAt(e);
+    if (el !== over) mark(el);
+    if (!el) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "move";
+  });
+  document.addEventListener("drop", (e) => {
+    const el = dragged && folderAt(e);
+    if (!el || !dragged) return;
+    e.preventDefault();
+    void moveTo(dragged, el.dataset.topic!);
+  });
+  document.addEventListener("dragend", () => {
+    dragged = null;
+    mark(null);
   });
 }
 
@@ -42,7 +119,11 @@ function showTopic(topic: string | null): void {
   const opened = topic !== app.openTopic;
   app.openTopic = topic;
   $("library").classList.toggle("on-topic", topic !== null);
-  if (opened) doneBefore = lastDone;
+  if (opened) {
+    doneBefore = lastDone;
+    menu = null;
+    naming = false;
+  }
   render();
   app.navChanged();
   if (topic === null || !opened) return;
@@ -62,11 +143,18 @@ function changed(): void {
   render();
 }
 
-const itemAt = (el: HTMLElement): Item | undefined => shown[Number(el.closest<HTMLElement>("li[data-item]")?.dataset.item)];
+const itemAt = (el: HTMLElement): Item | undefined => shown[Number(el.closest?.<HTMLElement>("li[data-item]")?.dataset.item)];
 
 async function onClick(e: Event): Promise<void> {
+  const folder = (e.target as HTMLElement).closest<HTMLElement>("[data-topic]");
+  if (folder) return app.showTopic(folder.dataset.topic!);
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
   if (!b || app.openTopic === null) return;
+  if (b.dataset.act === "folder") {
+    naming = !naming;
+    render();
+    return $("topic").querySelector<HTMLElement>("form input")?.focus();
+  }
   if (b.dataset.act === "find-all") return openInbox(app.openTopic);
   const paper = papers[Number(b.closest<HTMLElement>("li[data-paper]")?.dataset.paper)];
   if (paper) {
@@ -76,6 +164,13 @@ async function onClick(e: Event): Promise<void> {
   }
   const item = itemAt(b);
   if (!item) return;
+  if (b.dataset.act === "menu") {
+    const n = shown.indexOf(item);
+    menu = menu === item ? null : item;
+    render();
+    return $("topic").querySelector<HTMLElement>(`li[data-item="${n}"] ${menu ? ".tile-menu button" : "[data-act=menu]"}`)?.focus();
+  }
+  if (menu) closeMenus();
   if (b.dataset.act === "open") await (await import("../viewer")).previewPdf(item.file.path, titleOf(item), () => {});
   if (b.dataset.act === "find") await openInbox(item.topic, item);
   if (b.dataset.act === "dismiss") dismiss(item);
@@ -88,17 +183,32 @@ const titleOf = (i: Item) =>
 const button = (act: string, label: string, ghost = true) =>
   `<button type="button" class="small ${ghost ? "ghost" : ""}" data-act="${act}">${label}</button>`;
 
+const FOLDER = `<svg class="folder" aria-hidden="true" viewBox="0 0 64 52"><path class="back" d="M4 8a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v30H4z"/><path d="M4 18a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v26a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/></svg>`;
+
+function folderHtml(topic: string): string {
+  const n = itemsOf(topic).length;
+  return `<li class="tile"><button type="button" class="tile-open" data-topic="${esc(topic)}" title="${esc(topic)}">
+    <span class="tile-picture">${FOLDER}</span><span class="title">${esc(topic)}</span><span class="meta">${n} PDF${n === 1 ? "" : "s"}</span></button></li>`;
+}
+
 function itemHtml(i: Item, n: number): string {
-  const inside = i.file.path.slice(`${scratchFolder()}/${i.topic && `${i.topic}/`}`.length) || i.file.name;
   const known = i.match?.sure ? i.match.article : null;
   const busy = i.state === "working" || !i.file.path;
-  return `<li data-item="${n}">
-    ${busy ? `<span class="title">${esc(titleOf(i))}</span>` : `<button type="button" class="title" data-act="open">${esc(titleOf(i))}</button>`}
-    ${i.chosen && !known ? paperMeta(i.chosen) : ""}
-    <span class="meta">${esc(inside)}</span>
-    ${known ? `<p class="muted"><span class="known">Already in your library</span> as <code>${esc(known.citekey)}</code></p>` : ""}
-    ${i.message ? `<p class="${i.state === "working" ? "muted" : "warn"}">${esc(i.message)}</p>` : ""}
-    ${busy ? (i.state === "error" ? `<div class="row">${button("dismiss", "OK")}</div>` : "") : `<div class="row wrap">${button("find", known || i.chosen ? "Add to library" : "Find its paper", false)}${topicSelect(i)}${button("remove", "Delete")}</div>`}
+  const title = titleOf(i);
+  const src = pictureOf(i.file);
+  const inside = `<span class="tile-picture"><img alt="" draggable="false" ${src ? `src="${esc(src)}"` : ""} /></span><span class="title">${esc(title)}</span>`;
+  // A name of its own says more than the title when both are known.
+  const name = title === i.file.name.replace(/\.pdf$/i, "") ? "" : i.file.name;
+  return `<li class="tile" data-item="${n}" ${busy ? "" : 'draggable="true"'}>
+    ${busy ? `<div class="tile-open">${inside}</div>` : `<button type="button" class="tile-open" data-act="open" title="${esc([title, name].filter(Boolean).join("\n"))}">${inside}</button>`}
+    ${known ? `<span class="meta known">In your library</span>` : ""}
+    ${i.message ? `<span class="meta ${i.state === "working" ? "" : "problem"}">${esc(i.message)}</span>` : ""}
+    ${
+      busy
+        ? i.state === "error" ? button("dismiss", "OK") : ""
+        : `<button type="button" class="small ghost tile-more" data-act="menu" aria-label="Actions for ${esc(title)}" aria-expanded="${menu === i}">⋯</button>`
+    }
+    ${menu === i && !busy ? `<div class="tile-menu">${button("find", known || i.chosen ? "Add to library" : "Find its paper")}${topicSelect(i)}${button("remove", "Delete")}</div>` : ""}
   </li>`;
 }
 
@@ -117,20 +227,22 @@ function render(): void {
   const found = tag ? lib().find({ tag, limit: LIMIT }) : { papers: [], total: 0 };
   papers = found.papers;
   const { total } = found;
+  const folders = topic ? [] : allTopics();
   const html = `
-    <h2>${esc(topic || "Scratch")}</h2>
+    ${topic ? `<button type="button" class="small ghost" data-topic="">‹ Scratch</button>` : ""}
+    <div class="topic-head"><h2>${esc(topic || "Scratch")}</h2>
+      ${topic ? "" : button("folder", "+ Folder")}
+      <label class="small button ghost">Choose PDFs<input type="file" accept="application/pdf,.pdf" multiple hidden /></label>
+      ${shown.length > 1 ? button("find-all", topic ? "Find all their papers" : "Go through the loose PDFs") : ""}
+    </div>
+    ${naming ? `<form class="row"><input placeholder="Folder name" aria-label="Folder name" required /><button class="small">Create</button></form>` : ""}
     <p class="muted">${
       topic
-        ? `Drop PDFs here to keep them in <code>${esc(scratchFolder())}/${esc(topic)}</code>. They only join your library when you add them.`
-        : "PDFs waiting to be added to your library. Drop more anywhere in the app. To keep some on a subject for later, make a topic with + next to Scratch."
+        ? "PDFs kept for later. They only join your library when you add them."
+        : "PDFs that aren't in your library. Drop more here or on a folder, and drag a PDF onto a folder to file it."
     }</p>
-    <div class="row wrap">
-      <label class="small button ghost">Choose PDFs<input type="file" accept="application/pdf,.pdf" multiple hidden /></label>
-      ${shown.length > 1 ? button("find-all", topic ? "Find all their papers" : "Go through them all") : ""}
-    </div>
     ${lastDone && lastDone !== doneBefore ? `<p class="muted" role="status">${esc(lastDone)}</p>` : ""}
-    <h3>${topic ? "Kept here" : "Waiting"} (${shown.length})</h3>
-    ${shown.length ? `<ul>${shown.map(itemHtml).join("")}</ul>` : `<p class="muted">No PDFs yet.</p>`}
+    ${folders.length || shown.length ? `<ul class="tiles">${folders.map(folderHtml).join("")}${shown.map(itemHtml).join("")}</ul>` : `<p class="muted">No PDFs yet.</p>`}
     ${
       total
         ? `<h3>In your library, tagged “${esc(tag)}” (${total.toLocaleString()})</h3>
@@ -141,5 +253,13 @@ function render(): void {
   // Drawing the same again would close a menu that is open.
   if (html === drawn) return;
   drawn = html;
+  // Keep a name being typed.
+  const typed = $("topic").querySelector<HTMLInputElement>("form input");
   $("topic").innerHTML = html;
+  const field = $("topic").querySelector<HTMLInputElement>("form input");
+  if (typed && field) {
+    field.value = typed.value;
+    field.focus();
+  }
+  $("topic").querySelectorAll<HTMLElement>("li[data-item]").forEach((li) => fillPicture(li.querySelector("img")!, itemAt(li)!.file));
 }

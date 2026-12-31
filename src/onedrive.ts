@@ -274,6 +274,12 @@ async function findOrCreate(path: string): Promise<string> {
   }
 }
 
+/** The address of OneDrive's own picture of a file, if it made one. */
+export async function thumbnail(id: string): Promise<string | null> {
+  const res = await graph(`${GRAPH}/me/drive/items/${id}/thumbnails?$select=large`);
+  return (await res.json()).value?.[0]?.large?.url ?? null;
+}
+
 /** Move and/or rename a file. Fails rather than overwrite an existing file. */
 export async function moveItem(id: string, folderPath: string, name: string): Promise<DriveItem> {
   const patch = async (query: string) =>

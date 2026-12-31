@@ -106,9 +106,9 @@ The app reads each first page (title, arXiv id, DOI), looks in your library, the
 
 ### Topics
 
-The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. They are listed in the sidebar
-under **Scratch**, where **+** makes a new one. Drop PDFs on a topic's page, or on its name in the sidebar, to keep them there. The arrow next to Scratch hides the topics.
-On the page you can read them, move them to another topic, or find their paper and add it. A paper that is added is tagged with
+The folders inside `PDFs/_Scratch` are topics: PDFs you found on a subject and may want later. The **Scratch** page
+shows them as folders, next to the PDFs that are in none, each with a picture of its first page. **+ Folder** makes a new one. Drop PDFs on a folder to keep them there, and drag a PDF onto a folder to file it.
+From the **⋯** of a PDF you can move it to another topic, delete it, or find its paper and add it. A paper that is added is tagged with
 the topic, so it stays listed on the page while its PDF moves to its venue folder. Organise PDFs, in the app and the script, leaves topics alone.
 
 ## Preprint and official PDF of the same paper
