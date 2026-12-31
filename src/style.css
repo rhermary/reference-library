@@ -1067,3 +1067,8 @@ img.drawing { cursor: pointer; }
 #question label select { width: auto; margin: 0; }
 #suggestions .tile-picture { height: 6.8rem; }
 #suggestions .add-list { margin: 0; }
+/* On Today, under Read next: not in the library yet, so not framed like its papers */
+.today-daily { margin-top: 1.1rem; }
+.today-daily .muted { font-weight: 400; }
+.queue.suggested li { border: 2px dashed var(--control); background: var(--surface); }
+.queue.suggested .meta { color: var(--muted); }
