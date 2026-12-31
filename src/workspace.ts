@@ -176,7 +176,7 @@ const note = new NotePanel(part(".note-panel"), {
 });
 
 /** Show a paper's note: next to the map, or in the pop-up when there is no room. */
-export async function openNote(a: Article): Promise<void> {
+export async function openNote(a: Article, show = true): Promise<void> {
   if (!wide.matches) return openNotePopup(a);
   if (!aside.hidden && note.paper?.citekey === a.citekey) return;
   aside.hidden = false;
@@ -184,9 +184,12 @@ export async function openNote(a: Article): Promise<void> {
   part(".heading p").textContent = [citeLabel(a).replace(/, \d+$/, ""), [shortVenue(a.venue), a.year].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   part("[data-pdf]").hidden = !a.pdf_path;
   drawStatus(a);
-  host.show(a);
+  if (show) host.show(a);
   await note.open(a);
 }
+
+/** The paper whose note is next to the map. */
+export const notePaper = (): Article | null => (aside.hidden ? null : note.paper);
 
 export async function closeNote(): Promise<void> {
   if (aside.hidden) return;

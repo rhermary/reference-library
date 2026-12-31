@@ -15,6 +15,9 @@ export const app = {
   /** Draw the open map again after a paper changed (set by maps). */
   redrawMap: () => {},
   closeMap: async (): Promise<void> => {},
+  /** Leave the paper being read, whose tab stays open, and forget a paper whose tab was closed (set by reader). */
+  leavePaper: () => {},
+  closePaper: (_tab: string) => {},
   /** The topic (folder in _Scratch) being shown, if any, and how to show another (set by topics). */
   openTopic: null as string | null,
   showTopic: (_topic: string | null) => {},
@@ -35,7 +38,11 @@ export const app = {
   todayChanged: () => {},
   /** Which of the Dailies and Notes tabs is shown, how to show or leave them, and how to open a note by a link to it (set by writing). */
   openWriting: null as "dailies" | "notes" | null,
-  showWriting: (_tab: "dailies" | "notes" | null) => {},
+  showWriting: (_tab: "dailies" | "notes" | null, _day?: string) => {},
+  /** The day shown in Dailies, how to show the note of a tab, and how to leave it for the list (set by writing). */
+  dailyDay: (): string | null => null,
+  showNote: async (_path: string): Promise<void> => {},
+  leaveNote: () => {},
   openNote: (_target: string, _from: string) => {},
   /** Draw the main sidebar again, and read the list of maps again (set by nav). */
   navChanged: () => {},

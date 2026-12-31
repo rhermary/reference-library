@@ -33,6 +33,8 @@ export const hooks = {
   /** Before the PDF on screen is taken away. */
   closing: () => {},
   closed: () => {},
+  /** Leave the PDF, whose tab stays open. */
+  leave: () => closeViewer(),
 };
 
 /** Set while showing a PDF that isn't in the library yet: no note, and something to do after. */
@@ -70,13 +72,16 @@ export async function removePdf(path: string): Promise<void> {
 
 export function showViewer(title: string): void {
   $("viewer").hidden = false;
+  $("viewer").classList.toggle("preview", afterPreview !== null);
   $("viewer-title").textContent = title;
   $("viewer-note").hidden = afterPreview !== null;
+  // Papers are closed with their tab.
+  $("viewer-close").hidden = afterPreview === null;
 }
 
 /** Look at a PDF that isn't in the library yet. */
 export async function previewPdf(path: string, title: string, onClose: () => void): Promise<void> {
-  if (!$("viewer").hidden) closeViewer();
+  if (!$("viewer").hidden) afterPreview ? closeViewer() : hooks.leave();
   afterPreview = onClose;
   await openViewer(path, title);
 }
@@ -129,6 +134,93 @@ export function closeViewer(): void {
   const after = afterPreview;
   afterPreview = null;
   after?.();
+}
+
+// ---------- Putting a PDF aside while another tab is shown ----------
+
+/** A point of the PDF: a page, how far down it (0–1), and the zoom. */
+export interface Place {
+  page: number;
+  y: number;
+  zoom: number;
+}
+
+export interface Aside {
+  doc: pdfjs.PDFDocumentProxy;
+  task: pdfjs.PDFDocumentLoadingTask;
+  observer: IntersectionObserver | null;
+  webUrl: string;
+  pages: DocumentFragment;
+  place: Place;
+  left: number;
+}
+
+/** Room left above the point that goTo scrolls to. */
+const ABOVE = 60;
+
+export function place(): Place | null {
+  if (!doc) return null;
+  const top = $("viewer-pages").getBoundingClientRect().top + ABOVE;
+  const div = [...$("viewer-pages").querySelectorAll<HTMLElement>(".page")].find((d) => d.getBoundingClientRect().bottom > top);
+  if (!div) return null;
+  const r = div.getBoundingClientRect();
+  return { page: Number(div.dataset.page), y: (top - r.top) / r.height, zoom };
+}
+
+export function setPlace(p: Place): void {
+  zoom = p.zoom;
+  resize();
+  goTo(p.page, p.y, "instant");
+  redraw();
+}
+
+/** Take the PDF off the screen, ready to be shown again. null if it was still loading: it is then dropped. */
+export function putAside(): Aside | null {
+  const at = place();
+  const pages = $("viewer-pages");
+  let aside: Aside | null = null;
+  opening++;
+  if (doc && task && at) {
+    observer?.disconnect();
+    window.clearTimeout(redrawTimer);
+    const box = pages.getBoundingClientRect();
+    const left = pages.scrollLeft;
+    // Drawn pages take a lot of memory, which iPads run out of: only keep the ones in view.
+    for (const canvas of pages.querySelectorAll("canvas")) {
+      const r = canvas.getBoundingClientRect();
+      if (r.bottom > box.top && r.top < box.bottom) continue;
+      canvas.width = canvas.height = 0;
+      canvas.remove();
+    }
+    const held = document.createDocumentFragment();
+    held.append(...pages.childNodes);
+    const link = $<HTMLAnchorElement>("viewer-external");
+    aside = { doc, task, observer, webUrl: link.hidden ? "" : link.href, pages: held, place: at, left };
+    doc = null;
+    task = null;
+    observer = null;
+  } else unload();
+  pages.innerHTML = "";
+  $("viewer").hidden = true;
+  return aside;
+}
+
+export function takeBack(a: Aside, title: string): void {
+  opening++;
+  unload();
+  showViewer(title);
+  const link = $<HTMLAnchorElement>("viewer-external");
+  link.href = a.webUrl;
+  link.hidden = !a.webUrl;
+  ({ doc, task, observer } = a);
+  $("viewer-pages").replaceChildren(a.pages);
+  setPlace(a.place);
+  $("viewer-pages").scrollLeft = a.left;
+}
+
+export function drop(a: Aside): void {
+  a.observer?.disconnect();
+  void a.task.destroy();
 }
 
 /** Create one placeholder per page at the right size; draw them lazily. */
@@ -218,7 +310,7 @@ async function drawPage(div: HTMLElement, n: number) {
     div.appendChild(text);
     await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport }).render();
   }
-  hooks.pageDrawn(div, n);
+  if (div.isConnected) hooks.pageDrawn(div, n);
 }
 
 /** Scroll to a page, optionally to a vertical position on it (0–1). */
@@ -227,7 +319,7 @@ export function goTo(page: number, y = 0, behavior: ScrollBehavior = "smooth"): 
   if (!div) return;
   const pages = $("viewer-pages");
   const top = pages.scrollTop + div.getBoundingClientRect().top - pages.getBoundingClientRect().top;
-  pages.scrollTo({ top: top + y * div.offsetHeight - 60, behavior });
+  pages.scrollTo({ top: top + y * div.offsetHeight - ABOVE, behavior });
 }
 
 /** The page in the middle of the screen. */
@@ -288,5 +380,5 @@ bindZoom($("viewer-pages"), zoomAt);
 window.addEventListener("resize", () => refit());
 $("viewer-close").onclick = closeViewer;
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !e.defaultPrevented && !$("viewer").hidden && !document.querySelector("dialog[open]")) closeViewer();
+  if (e.key === "Escape" && !e.defaultPrevented && !$("viewer").hidden && !document.querySelector("dialog[open]")) afterPreview ? closeViewer() : hooks.leave();
 });

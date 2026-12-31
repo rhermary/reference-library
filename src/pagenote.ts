@@ -111,6 +111,17 @@ export class PageNote {
     if (this.part(".note-preview").hidden) this.view?.focus();
   }
 
+  /** How far it is scrolled, and whether it is in the editor. */
+  position(): { top: number; editing: boolean } {
+    const editing = !!this.part(".note-preview").hidden;
+    return { top: (editing ? this.view?.scrollDOM.scrollTop : this.part(".note-preview").scrollTop) ?? 0, editing };
+  }
+
+  scrollTo(top: number): void {
+    if (this.part(".note-preview").hidden) this.view?.scrollDOM.scrollTo({ top });
+    else this.part(".note-preview").scrollTop = top;
+  }
+
   /** The text as it is on screen. */
   get text(): string {
     return this.view ? textOf(this.view) : "";

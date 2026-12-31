@@ -42,9 +42,19 @@ The two tabs read Obsidian folders as they are. Copy them into the app's folder:
 - **Maths:** `$…$` in a line and `$$…$$` on their own are shown as formulas in the preview, and on the cards of maps.
 - **Links:** type `[[` to link a note. Notes that link to the open one are listed under it, and renaming a note updates the links to it.
 
+## Tabs
+
+Papers, maps and notes open in tabs at the top of the window, in two groups: on the left the page chosen in the sidebar and the maps, on the right the papers and notes.
+
+- Going back to a tab shows it as you left it: the page and zoom of a PDF, the place on a map, the note next to it. Changes are saved when you leave.
+- Opening something that has a tab goes to that tab. **Read, open next**, another note in the list of Notes and another map of the same project take the place of the present tab; `⌘` or `Ctrl` + click on that note or map opens it in a new one.
+- `✕` or the middle mouse button closes a tab. `Esc` leaves a paper without closing it. `☰` shows the sidebar over a paper.
+- When there isn't room for all, the ones used last stay in the bar. The arrow at the end lists every open tab, and can close all papers and notes at once.
+- The tabs are remembered on each device. The app still starts on Today.
+
 ## Search everything
 
-The search at the top (`⌘K`, or `Ctrl+K` on Windows) looks for papers by title, author, venue, year, tag or citekey, and for text in highlights, notes, dailies, drawings, maps, reviews and the names of the PDFs in Scratch.
+The search at the top of the sidebar (`⌘K`, or `Ctrl+K` on Windows) looks for papers by title, author, venue, year, tag or citekey, and for text in highlights, notes, dailies, drawings, maps, reviews and the names of the PDFs in Scratch.
 A result must have all the words. The arrows go through the results and `Enter` opens one: a highlight opens the PDF at its page. The text inside PDFs isn't searched.
 
 ## Fast screening

@@ -6,6 +6,7 @@ import { $, app, commit, esc, lib, online } from "../app";
 import { listMaps, mapFile, mapPath, sameFolder, type ListedMap, type MapFile } from "../mapfiles";
 import { icon, type IconName } from "../icons";
 import { waiting } from "./inbox";
+import { drawTabs, prune, toMain } from "../tabs";
 import { showPapers } from "./sidebar";
 
 const HIDDEN_KEY = "reference-library:nav-hidden";
@@ -19,9 +20,9 @@ function fold(name: string, on: boolean): void {
 }
 
 const drawer = window.matchMedia("(max-width: 900px)");
-/** An open map needs the width, so the sidebar slides over it on more screens. */
+/** An open map needs the width, so the sidebar slides over it on more screens. Over a paper it always does. */
 const mapDrawer = window.matchMedia("(max-width: 1400px)");
-const slides = () => drawer.matches || (app.openMapPath !== null && mapDrawer.matches);
+const slides = () => drawer.matches || !$("viewer").hidden || (app.openMapPath !== null && mapDrawer.matches);
 
 let maps: ListedMap[] = [];
 /** The project whose "new map" field is open, "" for a map without project. */
@@ -64,7 +65,7 @@ export type Page = "today" | "library" | "inbox" | "dailies" | "notes" | "review
 
 /** Show one of the main pages, in place of whatever is open. */
 export function go(page: Page): void {
-  void app.closeMap();
+  toMain();
   closeDrawer();
   if (page === "inbox") return app.showTopic("");
   if (page === "reviews") return app.showReviews(true);
@@ -83,6 +84,7 @@ export async function loadMaps(): Promise<void> {
   } catch {
     return; // keep the list we have
   }
+  prune("map", maps.map((m) => m.path));
   renderNav();
 }
 
@@ -100,13 +102,13 @@ function onClick(e: Event) {
   const { project, map, newMap } = el.dataset;
   if (el.dataset.go) return go(el.dataset.go as Page);
   if (el.dataset.projects !== undefined) {
-    void app.closeMap();
     document.body.classList.add("nav-open");
     $("nav-tree").querySelector("#nav-projects")?.scrollIntoView({ block: "start" });
     return;
   }
   if (map !== undefined) {
-    void openMap(map);
+    // Among the maps of the open one, it takes its place.
+    void openMap(map, false, !!el.closest("#maps-tabs") && !(e as MouseEvent).metaKey && !(e as MouseEvent).ctrlKey);
   } else if (newMap !== undefined) {
     addingTo = addingTo === newMap ? null : newMap;
     addingProject = false;
@@ -120,7 +122,7 @@ function onClick(e: Event) {
     renderNav();
     $("nav").querySelector<HTMLInputElement>("form input")?.focus();
   } else {
-    void app.closeMap();
+    toMain();
     closeDrawer();
     if (el.dataset.list !== undefined) return showPapers({ project: project! });
     app.showProject(project!);
@@ -134,7 +136,7 @@ async function onSubmit(form: HTMLFormElement) {
   if (form.dataset.form === "project") {
     addingProject = false;
     await commit({ kind: "project", name });
-    void app.closeMap();
+    toMain();
     closeDrawer();
     app.showProject(name);
   } else {
@@ -145,10 +147,10 @@ async function onSubmit(form: HTMLFormElement) {
   }
 }
 
-async function openMap(path: string, create = false) {
+async function openMap(path: string, create = false, replace = false) {
   closeDrawer();
   const m = await import("../maps");
-  await m.openMap(path, { create });
+  await m.openMap(path, { create, replace });
 }
 
 const mapButton = (m: MapFile, label = m.name) =>
@@ -239,6 +241,7 @@ export function renderNav(): void {
   if (focused) input?.focus();
 
   app.projectChanged();
+  drawTabs();
 
   // Over an open map: the other maps of its project.
   if (app.openMapPath === null) return;
